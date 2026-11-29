@@ -3,30 +3,36 @@ server:
 
 spring:
   application:
-    name: studyroom-backend
+    name: finverse-backend
   datasource:
-    url: ${DB_URL:jdbc:h2:file:./data/studyroom;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;AUTO_SERVER=TRUE}
-    driver-class-name: ${DB_DRIVER:org.h2.Driver}
-    username: ${DB_USERNAME:sa}
-    password: ${DB_PASSWORD:}
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/finverse}
+    driver-class-name: org.postgresql.Driver
+    username: ${DB_USERNAME:finverse_user}
+    password: ${DB_PASSWORD:finverse_pass}
   jpa:
     hibernate:
       ddl-auto: update
     open-in-view: false
+    show-sql: false
     properties:
       hibernate:
         format_sql: true
-  h2:
-    console:
-      enabled: ${H2_CONSOLE_ENABLED:true}
-      path: /h2-console
+        dialect: org.hibernate.dialect.PostgreSQLDialect
 
 app:
   jwt:
-    # Default secret is for local MVP development only; override JWT_SECRET in production.
-    secret: ${JWT_SECRET:c3R1ZHlyb29tLW12cC1kZXYtanVzdC1mb3ItbG9jYWwtdGVzdGluZy0yMDI2LXNlY3JldC1rZXk=}
+    secret: ${JWT_SECRET:ZmludmVyc2UtbWluaW11bS0zMi1jaGFyLXNlY3JldC1rZXktZm9yLWRldg==}
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://localhost:3000}
-  seed:
-    enabled: ${SEED_ENABLED:true}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000,http://localhost:80}
+  gemini:
+    api-key: ${GEMINI_API_KEY:your-gemini-api-key-here}
+    base-url: https://generativelanguage.googleapis.com/v1beta
+    model: gemini-1.5-flash
+  upload:
+    dir: ${UPLOAD_DIR:./uploads}
+
+logging:
+  level:
+    com.finverse: DEBUG
+    org.springframework.security: WARN
