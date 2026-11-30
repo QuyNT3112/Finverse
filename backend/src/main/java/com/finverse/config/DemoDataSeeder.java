@@ -33,6 +33,7 @@ public class DemoDataSeeder implements CommandLineRunner {
     private final BudgetRepository budgetRepo;
     private final SavingGoalRepository goalRepo;
     private final DefaultCategorySeeder categorySeeder;
+    private final DefaultWalletSeeder walletSeeder;
     private final PasswordEncoder passwordEncoder;
 
     public DemoDataSeeder(
@@ -42,6 +43,7 @@ public class DemoDataSeeder implements CommandLineRunner {
             BudgetRepository budgetRepo,
             SavingGoalRepository goalRepo,
             DefaultCategorySeeder categorySeeder,
+            DefaultWalletSeeder walletSeeder,
             PasswordEncoder passwordEncoder
     ) {
         this.userRepo = userRepo;
@@ -50,6 +52,7 @@ public class DemoDataSeeder implements CommandLineRunner {
         this.budgetRepo = budgetRepo;
         this.goalRepo = goalRepo;
         this.categorySeeder = categorySeeder;
+        this.walletSeeder = walletSeeder;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -67,6 +70,7 @@ public class DemoDataSeeder implements CommandLineRunner {
         demo = userRepo.save(demo);
 
         categorySeeder.seedDefaultCategories(demo);
+        walletSeeder.seedDefaultWallets(demo);
         Map<String, Category> cats = categoryRepo.findByUser_UserIdOrderByTypeAscNameAsc(demo.getUserId())
                 .stream()
                 .collect(Collectors.toMap(Category::getName, c -> c, (a, b) -> a));
