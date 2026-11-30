@@ -9,7 +9,7 @@ services:
     environment:
       POSTGRES_DB: ${DB_NAME:-finverse}
       POSTGRES_USER: ${DB_USERNAME:-finverse_user}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-finverse_pass}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
@@ -33,10 +33,10 @@ services:
     environment:
       DB_URL: jdbc:postgresql://postgres-db:5432/${DB_NAME:-finverse}
       DB_USERNAME: ${DB_USERNAME:-finverse_user}
-      DB_PASSWORD: ${DB_PASSWORD:-finverse_pass}
-      JWT_SECRET: ${JWT_SECRET:-ZmludmVyc2UtbWluaW11bS0zMi1jaGFyLXNlY3JldC1rZXktZm9yLWRldg==}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-placeholder}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       UPLOAD_DIR: /app/uploads
       CORS_ALLOWED_ORIGINS: http://localhost,http://localhost:80
     volumes:

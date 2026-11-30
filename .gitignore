@@ -1,12 +1,20 @@
 # Environment files
 .env
+.env.*
+!.env.example
+!frontend/.env.example
 backend/.env
 frontend/.env
 
-# Local database files
+# Local database & uploaded files
 backend/data/
+uploads/
+backend/uploads/
 *.mv.db
 *.trace.db
+*.log
+*.pem
+*.key
 
 # Build outputs
 backend/target/
