@@ -31,6 +31,7 @@ services:
       postgres-db:
         condition: service_healthy
     environment:
+      SPRING_PROFILES_ACTIVE: postgres
       DB_URL: jdbc:postgresql://postgres-db:5432/${DB_NAME:-finverse}
       DB_USERNAME: ${DB_USERNAME:-finverse_user}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}

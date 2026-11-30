@@ -1,0 +1,14 @@
+spring:
+  datasource:
+    url: jdbc:sqlite:${SQLITE_DB_PATH:./finverse.db}
+    driver-class-name: org.sqlite.JDBC
+    hikari:
+      maximum-pool-size: 1
+  jpa:
+    properties:
+      hibernate:
+        dialect: org.hibernate.community.dialect.SQLiteDialect
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:ZmludmVyc2UtbG9jYWwtc3FsaXRlLWRldi1zZWNyZXQta2V5LW1pbi0zMi1ieXRlcw==}

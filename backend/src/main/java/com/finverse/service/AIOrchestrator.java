@@ -34,22 +34,90 @@ public class AIOrchestrator {
     private final String apiKey;
     private final String baseUrl;
     private final String model;
+    private final boolean fallbackEnabled;
+    private final String fallbackUrl;
+    private final String fallbackModel;
 
     public AIOrchestrator(
             RestClient.Builder restClientBuilder,
             ObjectMapper objectMapper,
             @Value("${app.gemini.api-key:}") String apiKey,
             @Value("${app.gemini.base-url:https://generativelanguage.googleapis.com/v1beta}") String baseUrl,
-            @Value("${app.gemini.model:gemini-1.5-flash}") String model
+            @Value("${app.gemini.model:gemini-1.5-flash}") String model,
+            @Value("${app.ai-fallback.enabled:true}") boolean fallbackEnabled,
+            @Value("${app.ai-fallback.url:https://text.pollinations.ai/openai}") String fallbackUrl,
+            @Value("${app.ai-fallback.model:openai}") String fallbackModel
     ) {
         this.restClient = restClientBuilder.build();
         this.objectMapper = objectMapper;
         this.apiKey = apiKey;
         this.baseUrl = baseUrl;
         this.model = model;
+        this.fallbackEnabled = fallbackEnabled;
+        this.fallbackUrl = fallbackUrl;
+        this.fallbackModel = fallbackModel;
     }
 
     public record CategorizationSuggestion(int index, Long suggestedCategoryId, Double confidence) {}
+    public record ChatResult(String answer, boolean usedGemini) {}
+
+    /**
+     * Task 2: Answer user financial Q&A grounded strictly in pre-computed deterministic context.
+     * Falls back to a deterministic Vietnamese summary if Gemini is unavailable or rate-limited.
+     */
+    public ChatResult answerFinancialQuestion(String periodMonth, String question, String groundedContextJson, String deterministicFallback) {
+        if (isGeminiConfigured()) {
+            try {
+                String prompt = """
+                    Bạn là trợ lý tài chính cá nhân thông minh của hệ thống FINVERSE.
+                    Nhiệm vụ: Trả lời câu hỏi của người dùng bằng tiếng Việt rõ ràng, súc tích, thực tế và lịch sự.
+                    Quy tắc BẮT BUỘC:
+                    1. CHỈ sử dụng các số liệu đã được tính toán sẵn trong phần "DỮ LIỆU ĐÃ XÁC NHẬN" dưới đây (kỳ %s).
+                    2. TUYỆT ĐỐI KHÔNG tự bịa số liệu, không tự suy đoán giao dịch không có trong dữ liệu.
+                    3. Nếu người dùng hỏi về mục không có trong dữ liệu, hãy nói rõ dữ liệu hiện có không ghi nhận mục đó.
+                    4. Đưa ra gợi ý hành động cụ thể dựa trên ngân sách và mục tiêu tiết kiệm (nếu có).
+
+                    DỮ LIỆU ĐÃ XÁC NHẬN (Kỳ %s):
+                    %s
+
+                    CÂU HỎI CỦA NGƯỜI DÙNG:
+                    %s
+                    """.formatted(periodMonth, periodMonth, groundedContextJson, question);
+
+                String answer = callGeminiText(prompt);
+                return new ChatResult(answer, true);
+            } catch (Exception ex) {
+                log.warn("Gemini Q&A failed, trying keyless fallback LLM: {}", ex.getMessage());
+            }
+        }
+
+        if (fallbackEnabled) {
+            try {
+                String prompt = """
+                    Bạn là trợ lý tài chính cá nhân thông minh của hệ thống FINVERSE.
+                    Nhiệm vụ: Trả lời câu hỏi của người dùng bằng tiếng Việt rõ ràng, súc tích, thực tế và lịch sự.
+                    Quy tắc BẮT BUỘC:
+                    1. CHỈ sử dụng các số liệu đã được tính toán sẵn trong phần "DỮ LIỆU ĐÃ XÁC NHẬN" dưới đây (kỳ %s).
+                    2. TUYỆT ĐỐI KHÔNG tự bịa số liệu, không tự suy đoán giao dịch không có trong dữ liệu.
+                    3. Nếu người dùng hỏi về mục không có trong dữ liệu, hãy nói rõ dữ liệu hiện có không ghi nhận mục đó.
+                    4. Đưa ra gợi ý hành động cụ thể dựa trên ngân sách và mục tiêu tiết kiệm (nếu có).
+
+                    DỮ LIỆU ĐÃ XÁC NHẬN (Kỳ %s):
+                    %s
+
+                    CÂU HỎI CỦA NGƯỜI DÙNG:
+                    %s
+                    """.formatted(periodMonth, periodMonth, groundedContextJson, question);
+
+                String answer = callPollinations(prompt, 0.3);
+                return new ChatResult(answer, true);
+            } catch (Exception ex) {
+                log.warn("Pollinations Q&A fallback failed, using deterministic summary: {}", ex.getMessage());
+            }
+        }
+
+        return new ChatResult(deterministicFallback, false);
+    }
 
     /**
      * Task 1: Categorize DRAFT transactions using Gemini Structured JSON Output.
@@ -69,46 +137,108 @@ public class AIOrchestrator {
                 applySuggestions(drafts, suggestions, categoryById);
                 return;
             } catch (Exception ex) {
-                log.warn("Gemini categorization failed, falling back to keyword heuristic: {}", ex.getMessage());
+                log.warn("Gemini categorization failed, trying keyless fallback LLM: {}", ex.getMessage());
             }
-        } else {
-            log.info("GEMINI_API_KEY not configured; using keyword heuristic fallback for categorization.");
+        }
+
+        if (fallbackEnabled) {
+            try {
+                List<CategorizationSuggestion> suggestions = callPollinationsForCategorization(drafts, userCategories);
+                applySuggestions(drafts, suggestions, categoryById);
+                return;
+            } catch (Exception ex) {
+                log.warn("Pollinations categorization failed, falling back to keyword heuristic: {}", ex.getMessage());
+            }
         }
 
         applyKeywordFallback(drafts, userCategories);
     }
 
     /**
-     * Optional OCR helper: use Gemini to extract structured transactions from noisy OCR text
-     * when regex-based parsing yields no rows. Returns empty list on failure.
+     * Optional OCR helper: use Gemini (or keyless Pollinations fallback) to extract structured
+     * transactions from noisy OCR text when regex-based parsing yields no rows.
      */
     public List<ParsedTransactionRow> extractTransactionsFromOcrText(String ocrText) {
-        if (!isGeminiConfigured() || ocrText == null || ocrText.isBlank()) {
+        if (ocrText == null || ocrText.isBlank()) {
+            return List.of();
+        }
+        String prompt = """
+            Bạn là hệ thống trích xuất dữ liệu hóa đơn tài chính.
+            Hãy trích xuất danh sách giao dịch từ văn bản OCR dưới đây và trả về JSON array thuần túy (không markdown) đúng định dạng:
+            [{"txDate":"YYYY-MM-DD","amount":50000,"type":"EXPENSE","note":"Mô tả ngắn"}]
+            Quy tắc:
+            - amount phải là số dương > 0.
+            - type chỉ được là "INCOME" hoặc "EXPENSE".
+            - Nếu không tìm thấy ngày, dùng ngày hôm nay: %s.
+            - Nếu văn bản không chứa giao dịch hợp lệ, trả về [].
+
+            Văn bản OCR:
+            %s
+            """.formatted(LocalDate.now(), ocrText);
+
+        return extractRowsWithLlm(prompt, "Hóa đơn OCR");
+    }
+
+    /**
+     * Normalize a non-standard bank statement (arbitrary headers, metadata rows,
+     * separate debit/credit columns, mixed date formats) into standard ParsedTransactionRow items.
+     */
+    public List<ParsedTransactionRow> normalizeTabularStatement(String rawStatementText) {
+        if (rawStatementText == null || rawStatementText.isBlank()) {
+            return List.of();
+        }
+        String prompt = """
+            Bạn là hệ thống chuẩn hóa sao kê ngân hàng / bảng chi tiêu FINVERSE.
+            Tệp người dùng tải lên KHÔNG theo định dạng chuẩn (có thể có nhiều dòng tiêu đề thừa, cột Nợ/Có tách riêng, tên cột lạ, định dạng ngày/số tiền khác nhau).
+            Hãy đọc dữ liệu thô dưới đây, bỏ qua các dòng tiêu đề/tổng kết không phải giao dịch, và chuẩn hóa thành JSON array thuần túy (không markdown, không giải thích):
+            [{"txDate":"YYYY-MM-DD","amount":50000,"type":"EXPENSE","note":"Nội dung giao dịch"}]
+            Quy tắc BẮT BUỘC:
+            - txDate: chuẩn YYYY-MM-DD (nếu thiếu năm/ngày dùng %s).
+            - amount: số dương > 0 (không dấu âm, không ký tự tiền tệ).
+            - type: "INCOME" (tiền vào / ghi có / thu / credit) hoặc "EXPENSE" (tiền ra / ghi nợ / chi / debit).
+            - note: nội dung/diễn giải ngắn gọn của giao dịch.
+            - Nếu không có giao dịch hợp lệ nào, trả về [].
+
+            Dữ liệu sao kê thô:
+            %s
+            """.formatted(LocalDate.now(), rawStatementText);
+
+        return extractRowsWithLlm(prompt, "Giao dịch chuẩn hóa AI");
+    }
+
+    private List<ParsedTransactionRow> extractRowsWithLlm(String prompt, String defaultNote) {
+        String jsonText = null;
+        if (isGeminiConfigured()) {
+            try {
+                jsonText = callGeminiJson(prompt);
+            } catch (Exception ex) {
+                log.warn("Gemini extraction failed, trying keyless fallback: {}", ex.getMessage());
+            }
+        }
+        if (jsonText == null && fallbackEnabled) {
+            try {
+                jsonText = stripMarkdownFences(callPollinations(prompt, 0.1));
+            } catch (Exception ex) {
+                log.warn("Pollinations extraction fallback failed: {}", ex.getMessage());
+            }
+        }
+        if (jsonText == null || jsonText.isBlank()) {
             return List.of();
         }
         try {
-            String prompt = """
-                Bạn là hệ thống trích xuất dữ liệu hóa đơn tài chính.
-                Hãy trích xuất danh sách giao dịch từ văn bản OCR dưới đây và trả về JSON array đúng định dạng:
-                [{"txDate":"YYYY-MM-DD","amount":50000,"type":"EXPENSE","note":"Mô tả ngắn"}]
-                Quy tắc:
-                - amount phải là số dương > 0.
-                - type chỉ được là "INCOME" hoặc "EXPENSE".
-                - Nếu không tìm thấy ngày, dùng ngày hôm nay: %s.
-                - Nếu văn bản không chứa giao dịch hợp lệ, trả về [].
-
-                Văn bản OCR:
-                %s
-                """.formatted(LocalDate.now(), ocrText);
-
-            String jsonText = callGeminiJson(prompt);
             JsonNode root = objectMapper.readTree(jsonText);
             if (!root.isArray()) return List.of();
 
             List<ParsedTransactionRow> rows = new ArrayList<>();
             for (JsonNode node : root) {
-                BigDecimal amount = node.has("amount") ? node.get("amount").decimalValue() : null;
-                if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) continue;
+                if (!node.has("amount")) continue;
+                BigDecimal amount;
+                try {
+                    amount = new BigDecimal(node.get("amount").asText().replaceAll("[^0-9.]", ""));
+                } catch (Exception e) {
+                    continue;
+                }
+                if (amount.compareTo(BigDecimal.ZERO) <= 0) continue;
 
                 LocalDate txDate = LocalDate.now();
                 if (node.has("txDate") && !node.get("txDate").asText().isBlank()) {
@@ -118,13 +248,14 @@ public class AIOrchestrator {
                 }
                 TransactionType type = "INCOME".equalsIgnoreCase(node.path("type").asText())
                         ? TransactionType.INCOME : TransactionType.EXPENSE;
-                String note = node.path("note").asText("Hóa đơn OCR").trim();
+                String note = node.path("note").asText(defaultNote).trim();
+                if (note.isBlank()) note = defaultNote;
                 if (note.length() > 500) note = note.substring(0, 500);
                 rows.add(new ParsedTransactionRow(txDate, amount, type, note));
             }
             return rows;
         } catch (Exception ex) {
-            log.warn("Gemini OCR extraction fallback failed: {}", ex.getMessage());
+            log.warn("Failed to parse LLM extracted JSON rows: {}", ex.getMessage());
             return List.of();
         }
     }
@@ -174,6 +305,86 @@ public class AIOrchestrator {
     }
 
     private String callGeminiJson(String prompt) throws Exception {
+        return callGemini(prompt, "application/json", 0.1);
+    }
+
+    private String callGeminiText(String prompt) throws Exception {
+        return callGemini(prompt, "text/plain", 0.3);
+    }
+
+    private List<CategorizationSuggestion> callPollinationsForCategorization(
+            List<Transaction> drafts, List<Category> categories) throws Exception {
+        String categoriesJson = objectMapper.writeValueAsString(
+                categories.stream().map(c -> Map.of(
+                        "categoryId", c.getCategoryId(),
+                        "name", c.getName(),
+                        "type", c.getType().name()
+                )).toList()
+        );
+        List<Map<String, Object>> txList = new ArrayList<>();
+        for (int i = 0; i < drafts.size(); i++) {
+            Transaction tx = drafts.get(i);
+            txList.add(Map.of(
+                    "index", i,
+                    "type", tx.getType().name(),
+                    "amount", tx.getAmount(),
+                    "note", tx.getNote() != null ? tx.getNote() : ""
+            ));
+        }
+        String prompt = """
+            Bạn là hệ thống phân loại giao dịch tài chính cá nhân FINVERSE.
+            Chỉ trả về JSON array thuần túy (không markdown, không giải thích), đúng cấu trúc:
+            [{"index": 0, "suggestedCategoryId": 1, "confidence": 0.92}]
+            Quy tắc: suggestedCategoryId phải nằm trong danh sách categories và cùng type (INCOME/EXPENSE).
+
+            Categories: %s
+            Transactions: %s
+            """.formatted(categoriesJson, objectMapper.writeValueAsString(txList));
+
+        String raw = stripMarkdownFences(callPollinations(prompt, 0.1));
+        return objectMapper.readValue(raw, new TypeReference<>() {});
+    }
+
+    private String callPollinations(String prompt, double temperature) throws Exception {
+        Map<String, Object> body = Map.of(
+                "model", fallbackModel,
+                "temperature", temperature,
+                "messages", List.of(Map.of(
+                        "role", "user",
+                        "content", prompt
+                ))
+        );
+
+        String rawResponse = restClient.post()
+                .uri(fallbackUrl)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .body(String.class);
+
+        JsonNode root = objectMapper.readTree(rawResponse);
+        JsonNode contentNode = root.path("choices").path(0).path("message").path("content");
+        if (contentNode.isMissingNode() || contentNode.asText().isBlank()) {
+            throw new IllegalStateException("Empty response from Pollinations AI");
+        }
+        return contentNode.asText().trim();
+    }
+
+    private String stripMarkdownFences(String text) {
+        String trimmed = text.trim();
+        if (trimmed.startsWith("```")) {
+            int firstNewline = trimmed.indexOf('\n');
+            if (firstNewline != -1) {
+                trimmed = trimmed.substring(firstNewline + 1);
+            }
+            if (trimmed.endsWith("```")) {
+                trimmed = trimmed.substring(0, trimmed.length() - 3);
+            }
+        }
+        return trimmed.trim();
+    }
+
+    private String callGemini(String prompt, String responseMimeType, double temperature) throws Exception {
         String url = String.format("%s/models/%s:generateContent?key=%s", baseUrl, model, apiKey);
 
         Map<String, Object> body = Map.of(
@@ -181,8 +392,8 @@ public class AIOrchestrator {
                         "parts", List.of(Map.of("text", prompt))
                 )),
                 "generationConfig", Map.of(
-                        "responseMimeType", "application/json",
-                        "temperature", 0.1
+                        "responseMimeType", responseMimeType,
+                        "temperature", temperature
                 )
         );
 

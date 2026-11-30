@@ -12,6 +12,8 @@ uploads/
 backend/uploads/
 *.mv.db
 *.trace.db
+*.db
+*.db-journal
 *.log
 *.pem
 *.key

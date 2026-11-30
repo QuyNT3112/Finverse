@@ -42,6 +42,7 @@ public class FileImportService {
     private final FileParserService fileParserService;
     private final AIOrchestrator aiOrchestrator;
     private final TransactionService transactionService;
+    private final BudgetService budgetService;
     private final String uploadDir;
 
     public FileImportService(
@@ -52,6 +53,7 @@ public class FileImportService {
             FileParserService fileParserService,
             AIOrchestrator aiOrchestrator,
             TransactionService transactionService,
+            BudgetService budgetService,
             @Value("${app.upload.dir:./uploads}") String uploadDir
     ) {
         this.batchRepo = batchRepo;
@@ -61,6 +63,7 @@ public class FileImportService {
         this.fileParserService = fileParserService;
         this.aiOrchestrator = aiOrchestrator;
         this.transactionService = transactionService;
+        this.budgetService = budgetService;
         this.uploadDir = uploadDir;
     }
 
@@ -87,7 +90,18 @@ public class FileImportService {
 
             List<ParsedTransactionRow> parsedRows;
             if (fileType == FileType.CSV || fileType == FileType.XLSX) {
-                parsedRows = fileParserService.parseTabular(storedPath, fileType, mapping);
+                try {
+                    parsedRows = fileParserService.parseTabular(storedPath, fileType, mapping);
+                } catch (BadRequestException ex) {
+                    String rawText = fileParserService.extractRawTabularText(storedPath, fileType, 80);
+                    if (rawText.isBlank()) {
+                        throw ex;
+                    }
+                    parsedRows = aiOrchestrator.normalizeTabularStatement(rawText);
+                    if (parsedRows.isEmpty()) {
+                        throw ex;
+                    }
+                }
             } else {
                 String ocrText = fileParserService.extractOcrText(storedPath);
                 parsedRows = fileParserService.parseOcrText(ocrText);
@@ -208,6 +222,11 @@ public class FileImportService {
             txRepo.deleteAll(toDelete);
         }
         List<Transaction> savedConfirmed = confirmed.isEmpty() ? List.of() : txRepo.saveAll(confirmed);
+        for (Transaction tx : savedConfirmed) {
+            if (tx.getType() == com.finverse.entity.TransactionType.EXPENSE && tx.getCategory() != null) {
+                budgetService.checkAndRecordAlerts(userId, tx.getCategory().getCategoryId(), tx.getTxDate());
+            }
+        }
 
         List<Transaction> remainingDrafts = txRepo.findByBatch_BatchIdAndUser_UserIdAndStatus(
                 batchId, userId, TransactionStatus.DRAFT);

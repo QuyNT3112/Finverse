@@ -91,3 +91,80 @@ export interface DraftItemDecision {
   note: string;
   categoryId: number | null;
 }
+
+export type BudgetStatusLevel = 'SAFE' | 'WARNING' | 'DANGER';
+
+export interface Budget {
+  budgetId: number;
+  categoryId: number;
+  categoryName: string;
+  categoryIcon: string;
+  periodMonth: string;
+  limitAmount: number;
+  spentAmount: number;
+  usagePercent: number;
+  alertThreshold: number;
+  statusLevel: BudgetStatusLevel;
+  alertTriggered: boolean;
+}
+
+export interface CreateBudgetPayload {
+  categoryId: number;
+  periodMonth: string;
+  limitAmount: number;
+  alertThreshold: number;
+}
+
+export interface SavingGoal {
+  goalId: number;
+  goalName: string;
+  targetAmount: number;
+  currentAmount: number;
+  remainingAmount: number;
+  progressPercent: number;
+  deadline: string;
+  remainingMonths: number;
+  monthlyRequiredAmount: number;
+  completed: boolean;
+}
+
+export interface CreateSavingGoalPayload {
+  goalName: string;
+  targetAmount: number;
+  currentAmount: number;
+  deadline: string;
+}
+
+export interface CategoryBreakdownItem {
+  categoryId: number | null;
+  categoryName: string;
+  categoryIcon: string;
+  amount: number;
+  percentage: number;
+}
+
+export interface MonthlyComparisonItem {
+  month: string;
+  income: number;
+  expense: number;
+}
+
+export interface DashboardSummary {
+  periodMonth: string;
+  totalIncome: number;
+  totalExpense: number;
+  balance: number;
+  expenseByCategory: CategoryBreakdownItem[];
+  monthlyComparison: MonthlyComparisonItem[];
+  budgetAlerts: Budget[];
+}
+
+export interface AiChatResponse {
+  logId: number;
+  periodMonth: string;
+  question: string;
+  answer: string;
+  dataAvailable: boolean;
+  usedGemini: boolean;
+  createdAt: string;
+}

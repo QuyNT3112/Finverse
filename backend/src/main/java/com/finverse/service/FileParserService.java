@@ -95,6 +95,33 @@ public class FileParserService {
     }
 
     /**
+     * Read raw rows from CSV or Excel as plain pipe-delimited text for AI normalization
+     * when the file does not follow standard tabular column layouts.
+     */
+    public String extractRawTabularText(Path filePath, FileType fileType, int maxRows) {
+        List<String[]> rawRows = switch (fileType) {
+            case CSV -> readCsvRows(filePath);
+            case XLSX -> readExcelRows(filePath);
+            default -> List.of();
+        };
+        if (rawRows.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        int limit = Math.min(rawRows.size(), maxRows);
+        for (int i = 0; i < limit; i++) {
+            String[] row = rawRows.get(i);
+            String joined = Arrays.stream(row)
+                    .map(c -> c == null ? "" : c.trim())
+                    .collect(java.util.stream.Collectors.joining(" | "));
+            if (!joined.replace("|", "").isBlank()) {
+                sb.append("Row ").append(i + 1).append(": ").append(joined).append("\n");
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
      * Parse CSV or Excel file into transaction rows using optional column mapping.
      */
     public List<ParsedTransactionRow> parseTabular(Path filePath, FileType fileType, ColumnMapping mapping) {

@@ -22,13 +22,16 @@ public class TransactionService {
     private final TransactionRepository txRepo;
     private final CategoryRepository categoryRepo;
     private final UserRepository userRepo;
+    private final BudgetService budgetService;
 
     public TransactionService(TransactionRepository txRepo,
                                CategoryRepository categoryRepo,
-                               UserRepository userRepo) {
+                               UserRepository userRepo,
+                               BudgetService budgetService) {
         this.txRepo = txRepo;
         this.categoryRepo = categoryRepo;
         this.userRepo = userRepo;
+        this.budgetService = budgetService;
     }
 
     /** Create a manual CONFIRMED transaction */
@@ -50,7 +53,11 @@ public class TransactionService {
         }
 
         Transaction tx = Transaction.manual(user, req.txDate(), req.amount(), req.type(), req.note(), category);
-        return toResponse(txRepo.save(tx));
+        Transaction saved = txRepo.save(tx);
+        if (saved.getType() == TransactionType.EXPENSE && saved.getCategory() != null) {
+            budgetService.checkAndRecordAlerts(userId, saved.getCategory().getCategoryId(), saved.getTxDate());
+        }
+        return toResponse(saved);
     }
 
     /** Update an existing CONFIRMED transaction (user must own it) */
@@ -67,10 +74,20 @@ public class TransactionService {
         if (req.categoryId() != null) {
             Category cat = categoryRepo.findByUser_UserIdAndCategoryId(userId, req.categoryId())
                     .orElseThrow(() -> new ResourceNotFoundException("Danh mục không tồn tại hoặc không thuộc về bạn"));
+            if (cat.getType() != tx.getType()) {
+                throw new BadRequestException(
+                        "Loại danh mục (" + cat.getType() + ") không khớp với loại giao dịch (" + tx.getType() + ")");
+            }
             tx.setCategory(cat);
         }
 
-        return toResponse(txRepo.save(tx));
+        Transaction saved = txRepo.save(tx);
+        if (saved.getStatus() == TransactionStatus.CONFIRMED
+                && saved.getType() == TransactionType.EXPENSE
+                && saved.getCategory() != null) {
+            budgetService.checkAndRecordAlerts(userId, saved.getCategory().getCategoryId(), saved.getTxDate());
+        }
+        return toResponse(saved);
     }
 
     /** Delete a transaction (user must own it) */

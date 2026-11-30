@@ -110,4 +110,22 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
         @Param("from") LocalDate from,
         @Param("to") LocalDate to
     );
+
+    @Query("""
+        SELECT c.categoryId, COALESCE(c.name, 'Chưa phân loại'), COALESCE(c.icon, '📦'), COALESCE(SUM(t.amount), 0)
+        FROM Transaction t
+        LEFT JOIN t.category c
+        WHERE t.user.userId = :userId
+          AND t.status = 'CONFIRMED'
+          AND t.type = 'EXPENSE'
+          AND t.txDate >= :from
+          AND t.txDate <= :to
+        GROUP BY c.categoryId, c.name, c.icon
+        ORDER BY SUM(t.amount) DESC
+        """)
+    List<Object[]> sumConfirmedExpenseByCategoryAndPeriod(
+        @Param("userId") Long userId,
+        @Param("from") LocalDate from,
+        @Param("to") LocalDate to
+    );
 }
