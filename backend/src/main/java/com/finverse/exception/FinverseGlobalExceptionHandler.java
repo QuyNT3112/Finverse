@@ -48,8 +48,11 @@ public class FinverseGlobalExceptionHandler {
         return ResponseEntity.badRequest().body(body);
     }
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(FinverseGlobalExceptionHandler.class);
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneral(Exception ex) {
+        log.error("Unhandled exception in controller", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse("INTERNAL_ERROR", "Đã xảy ra lỗi hệ thống", Instant.now()));
     }
