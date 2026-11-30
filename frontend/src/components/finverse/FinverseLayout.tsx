@@ -1,11 +1,12 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, ArrowLeftRight, PiggyBank, Bot, LogOut, Wallet } from 'lucide-react';
+import { LayoutDashboard, ArrowLeftRight, PiggyBank, Bot, LogOut, Wallet, Landmark } from 'lucide-react';
 import { useFinverseAuth } from '../../context/FinverseAuthContext';
 
 const navItems = [
   { to: '/dashboard', label: 'Tổng quan', Icon: LayoutDashboard },
   { to: '/transactions', label: 'Giao dịch', Icon: ArrowLeftRight },
+  { to: '/wallets', label: 'Đa ví', Icon: Landmark },
   { to: '/budgets', label: 'Ngân sách', Icon: PiggyBank },
   { to: '/ai-assistant', label: 'Trợ lý AI', Icon: Bot },
 ];

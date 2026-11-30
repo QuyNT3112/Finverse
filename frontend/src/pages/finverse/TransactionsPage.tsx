@@ -10,6 +10,11 @@ import {
   Download,
   FileSpreadsheet,
   SlidersHorizontal,
+  Repeat,
+  Tag,
+  History,
+  Scissors,
+  Check,
 } from 'lucide-react';
 import api from '../../services/finverseApi';
 import type {
@@ -18,6 +23,10 @@ import type {
   PageResponse,
   CreateTransactionPayload,
   ImportBatchResponse,
+  Wallet,
+  WalletSummary,
+  RecurringRule,
+  TransactionType,
 } from '../../types/finverse';
 import FinverseLayout from '../../components/finverse/FinverseLayout';
 import DraftReviewModal from '../../components/finverse/DraftReviewModal';
@@ -78,10 +87,48 @@ export default function TransactionsPage() {
   });
   const [activeBatch, setActiveBatch] = useState<ImportBatchResponse | null>(null);
   const [pendingBatches, setPendingBatches] = useState<ImportBatchResponse[]>([]);
+  const [allBatches, setAllBatches] = useState<ImportBatchResponse[]>([]);
+  const [wallets, setWallets] = useState<Wallet[]>([]);
+  const [recurringRules, setRecurringRules] = useState<RecurringRule[]>([]);
+
+  // Extended modals
+  const [showCatModal, setShowCatModal] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatType, setNewCatType] = useState<TransactionType>('EXPENSE');
+  const [newCatIcon, setNewCatIcon] = useState('📌');
+
+  const [showRecurringModal, setShowRecurringModal] = useState(false);
+  const [recForm, setRecForm] = useState({
+    title: '',
+    amount: '',
+    type: 'EXPENSE' as TransactionType,
+    dayOfMonth: '1',
+    categoryId: '',
+    walletId: '',
+  });
+
+  const [showBatchesModal, setShowBatchesModal] = useState(false);
+  const [splitTx, setSplitTx] = useState<Transaction | null>(null);
+  const [splitParts, setSplitParts] = useState<Array<{ amount: string; categoryId: string; note: string }>>([]);
+
+  const fetchWallets = useCallback(async () => {
+    try {
+      const { data } = await api.get<WalletSummary>('/wallets');
+      setWallets(data.wallets);
+    } catch { /* ignore */ }
+  }, []);
+
+  const fetchRecurring = useCallback(async () => {
+    try {
+      const { data } = await api.get<RecurringRule[]>('/recurring');
+      setRecurringRules(data);
+    } catch { /* ignore */ }
+  }, []);
 
   const fetchPendingBatches = useCallback(async () => {
     try {
       const { data } = await api.get<ImportBatchResponse[]>('/files/batches');
+      setAllBatches(data);
       setPendingBatches(data.filter((b) => b.status === 'PENDING_REVIEW' && b.totalDrafts > 0));
     } catch {
       // Ignore silent background fetch failure
@@ -115,7 +162,89 @@ export default function TransactionsPage() {
   useEffect(() => {
     api.get<Category[]>('/categories').then(({ data }) => setCategories(data));
     fetchPendingBatches();
-  }, [fetchPendingBatches]);
+    fetchWallets();
+    fetchRecurring();
+  }, [fetchPendingBatches, fetchWallets, fetchRecurring]);
+
+  const handleExportCsv = () => {
+    const header = ['Ngày', 'Loại', 'Danh mục', 'Ví', 'Nội dung', 'Số tiền', 'Trạng thái'];
+    const rows = transactions.map((t) => [
+      t.txDate,
+      t.type,
+      t.categoryName || '',
+      t.walletName || '',
+      `"${(t.note || '').replace(/"/g, '""')}"`,
+      t.amount,
+      t.status,
+    ]);
+    const csv = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `finverse_transactions_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCreateCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCatName.trim()) return;
+    await api.post('/categories', { name: newCatName.trim(), type: newCatType, icon: newCatIcon || '📌' });
+    setNewCatName('');
+    const { data } = await api.get<Category[]>('/categories');
+    setCategories(data);
+  };
+
+  const handleDeleteCategory = async (id: number) => {
+    await api.delete(`/categories/${id}`);
+    const { data } = await api.get<Category[]>('/categories');
+    setCategories(data);
+  };
+
+  const handleCreateRecurring = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await api.post('/recurring', {
+      title: recForm.title,
+      amount: Number(recForm.amount),
+      type: recForm.type,
+      dayOfMonth: Number(recForm.dayOfMonth),
+      categoryId: recForm.categoryId ? Number(recForm.categoryId) : null,
+      walletId: recForm.walletId ? Number(recForm.walletId) : null,
+    });
+    setRecForm({ title: '', amount: '', type: 'EXPENSE', dayOfMonth: '1', categoryId: '', walletId: '' });
+    fetchRecurring();
+  };
+
+  const handleGenerateRecurring = async () => {
+    const { data } = await api.post<Transaction[]>('/recurring/generate-due');
+    fetchRecurring();
+    fetchTransactions();
+    alert(data.length > 0 ? `Đã tạo ${data.length} giao dịch Nháp định kỳ!` : 'Không có khoản định kỳ nào đến hạn hôm nay.');
+  };
+
+  const openSplit = (tx: Transaction) => {
+    const half = Math.floor(tx.amount / 2);
+    setSplitTx(tx);
+    setSplitParts([
+      { amount: String(half), categoryId: tx.categoryId ? String(tx.categoryId) : '', note: `${tx.note} (Phần 1)` },
+      { amount: String(tx.amount - half), categoryId: tx.categoryId ? String(tx.categoryId) : '', note: `${tx.note} (Phần 2)` },
+    ]);
+  };
+
+  const handleSplitSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!splitTx) return;
+    await api.post(`/transactions/${splitTx.txId}/split`, {
+      parts: splitParts.map((p) => ({
+        amount: Number(p.amount),
+        categoryId: p.categoryId ? Number(p.categoryId) : null,
+        note: p.note,
+      })),
+    });
+    setSplitTx(null);
+    fetchTransactions();
+  };
 
   const handleFileUpload = async (file: File) => {
     setUploadError('');
@@ -201,7 +330,35 @@ export default function TransactionsPage() {
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-xl font-semibold text-gray-900">Quản lý Giao dịch & Nhập liệu thông minh</h1>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="flex items-center gap-1.5 border border-gray-300 bg-white text-gray-700 px-3 py-1.5 rounded-lg text-sm hover:bg-gray-50 transition-colors"
+            >
+              <Download size={15} /> Xuất CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCatModal(true)}
+              className="flex items-center gap-1.5 border border-gray-300 bg-white text-gray-700 px-3 py-1.5 rounded-lg text-sm hover:bg-gray-50 transition-colors"
+            >
+              <Tag size={15} /> Danh mục
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowRecurringModal(true)}
+              className="flex items-center gap-1.5 border border-gray-300 bg-white text-gray-700 px-3 py-1.5 rounded-lg text-sm hover:bg-gray-50 transition-colors"
+            >
+              <Repeat size={15} /> Định kỳ
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowBatchesModal(true)}
+              className="flex items-center gap-1.5 border border-gray-300 bg-white text-gray-700 px-3 py-1.5 rounded-lg text-sm hover:bg-gray-50 transition-colors"
+            >
+              <History size={15} /> Lịch sử Import
+            </button>
             <button
               type="button"
               onClick={handleDownloadTemplate}
@@ -428,12 +585,13 @@ export default function TransactionsPage() {
                       )}
                     </td>
                     <td className="px-4 py-3 text-gray-500">
-                      {tx.categoryIcon} {tx.categoryName || <em className="text-gray-400">Chưa phân loại</em>}
+                      <div>{tx.categoryIcon} {tx.categoryName || <em className="text-gray-400">Chưa phân loại</em>}</div>
+                      {tx.walletName && <div className="text-[11px] text-gray-400">{tx.walletIcon} {tx.walletName}</div>}
                     </td>
                     <td className={`px-4 py-3 text-right font-medium whitespace-nowrap ${
-                      tx.type === 'INCOME' ? 'text-green-600' : 'text-red-600'
+                      tx.type === 'INCOME' ? 'text-green-600' : tx.type === 'TRANSFER' ? 'text-indigo-600' : 'text-red-600'
                     }`}>
-                      {tx.type === 'INCOME' ? '+' : '-'}{formatCurrency(tx.amount)}
+                      {tx.type === 'INCOME' ? '+' : tx.type === 'TRANSFER' ? '⇄ ' : '-'}{formatCurrency(tx.amount)}
                     </td>
                     <td className="px-4 py-3">
                       <span className={`text-xs px-2 py-0.5 rounded-full ${
@@ -446,10 +604,24 @@ export default function TransactionsPage() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2 justify-end">
-                        <button onClick={() => openEdit(tx)} className="text-gray-400 hover:text-indigo-600 transition-colors">
+                        {tx.status === 'DRAFT' && (
+                          <button
+                            onClick={async () => { await api.post(`/transactions/${tx.txId}/confirm`); fetchTransactions(); }}
+                            className="text-emerald-600 hover:text-emerald-700"
+                            title="Xác nhận lưu"
+                          >
+                            <Check size={15} />
+                          </button>
+                        )}
+                        {tx.type !== 'TRANSFER' && (
+                          <button onClick={() => openSplit(tx)} className="text-gray-400 hover:text-amber-600 transition-colors" title="Tách giao dịch">
+                            <Scissors size={15} />
+                          </button>
+                        )}
+                        <button onClick={() => openEdit(tx)} className="text-gray-400 hover:text-indigo-600 transition-colors" title="Sửa">
                           <Pencil size={15} />
                         </button>
-                        <button onClick={() => handleDelete(tx.txId)} className="text-gray-400 hover:text-red-600 transition-colors">
+                        <button onClick={() => handleDelete(tx.txId)} className="text-gray-400 hover:text-red-600 transition-colors" title="Xóa">
                           <Trash2 size={15} />
                         </button>
                       </div>
@@ -540,6 +712,19 @@ export default function TransactionsPage() {
                 </select>
               </div>
               <div>
+                <label className="text-xs text-gray-600 mb-1 block">Ví / Nguồn tiền</label>
+                <select
+                  value={form.walletId ?? ''}
+                  onChange={e => setForm(f => ({ ...f, walletId: e.target.value ? Number(e.target.value) : undefined }))}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="">— Không chọn ví —</option>
+                  {wallets.map(w => (
+                    <option key={w.walletId} value={w.walletId}>{w.icon} {w.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
                 <label className="text-xs text-gray-600 mb-1 block">Ghi chú</label>
                 <input
                   type="text"
@@ -580,6 +765,130 @@ export default function TransactionsPage() {
             fetchTransactions();
           }}
         />
+      )}
+
+      {/* Custom Categories Modal */}
+      {showCatModal && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md p-6 space-y-4 max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-gray-900">Quản lý Danh mục</h2>
+              <button onClick={() => setShowCatModal(false)} className="text-sm text-gray-500">Đóng</button>
+            </div>
+            <form onSubmit={handleCreateCategory} className="grid grid-cols-4 gap-2">
+              <input value={newCatIcon} onChange={e => setNewCatIcon(e.target.value)} className="border rounded-lg px-2 py-1.5 text-sm text-center" placeholder="Icon" />
+              <input required value={newCatName} onChange={e => setNewCatName(e.target.value)} className="col-span-2 border rounded-lg px-2.5 py-1.5 text-sm" placeholder="Tên danh mục" />
+              <select value={newCatType} onChange={e => setNewCatType(e.target.value as TransactionType)} className="border rounded-lg px-2 py-1.5 text-xs">
+                <option value="EXPENSE">Chi</option>
+                <option value="INCOME">Thu</option>
+              </select>
+              <button type="submit" className="col-span-4 bg-indigo-600 text-white rounded-lg py-1.5 text-sm font-medium">Thêm danh mục</button>
+            </form>
+            <div className="divide-y divide-gray-100">
+              {categories.map(c => (
+                <div key={c.categoryId} className="py-2 flex items-center justify-between text-sm">
+                  <span>{c.icon} {c.name} <span className="text-xs text-gray-400">({c.type === 'INCOME' ? 'Thu' : 'Chi'})</span></span>
+                  <button onClick={() => handleDeleteCategory(c.categoryId)} className="text-gray-400 hover:text-rose-600"><Trash2 size={14} /></button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Recurring Rules Modal */}
+      {showRecurringModal && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl w-full max-w-lg p-6 space-y-4 max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-gray-900">Giao dịch định kỳ hàng tháng</h2>
+              <div className="flex items-center gap-2">
+                <button onClick={handleGenerateRecurring} className="text-xs bg-emerald-600 text-white px-2.5 py-1 rounded-lg">Tạo nháp đến hạn</button>
+                <button onClick={() => setShowRecurringModal(false)} className="text-sm text-gray-500">Đóng</button>
+              </div>
+            </div>
+            <form onSubmit={handleCreateRecurring} className="grid grid-cols-2 gap-2">
+              <input required value={recForm.title} onChange={e => setRecForm(f => ({ ...f, title: e.target.value }))} placeholder="Tên khoản (vd: Tiền nhà)" className="col-span-2 border rounded-lg px-2.5 py-1.5 text-sm" />
+              <input required type="number" min="1" value={recForm.amount} onChange={e => setRecForm(f => ({ ...f, amount: e.target.value }))} placeholder="Số tiền" className="border rounded-lg px-2.5 py-1.5 text-sm" />
+              <input required type="number" min="1" max="28" value={recForm.dayOfMonth} onChange={e => setRecForm(f => ({ ...f, dayOfMonth: e.target.value }))} placeholder="Ngày (1-28)" className="border rounded-lg px-2.5 py-1.5 text-sm" />
+              <select value={recForm.type} onChange={e => setRecForm(f => ({ ...f, type: e.target.value as TransactionType }))} className="border rounded-lg px-2 py-1.5 text-sm">
+                <option value="EXPENSE">Chi</option>
+                <option value="INCOME">Thu</option>
+              </select>
+              <select value={recForm.categoryId} onChange={e => setRecForm(f => ({ ...f, categoryId: e.target.value }))} className="border rounded-lg px-2 py-1.5 text-sm">
+                <option value="">— Danh mục —</option>
+                {categories.filter(c => c.type === recForm.type).map(c => (
+                  <option key={c.categoryId} value={c.categoryId}>{c.icon} {c.name}</option>
+                ))}
+              </select>
+              <button type="submit" className="col-span-2 bg-indigo-600 text-white rounded-lg py-1.5 text-sm font-medium">Thêm quy tắc định kỳ</button>
+            </form>
+            <div className="divide-y divide-gray-100">
+              {recurringRules.map(r => (
+                <div key={r.ruleId} className="py-2 flex items-center justify-between text-xs">
+                  <div>
+                    <p className="font-medium text-gray-800">{r.title} (Ngày {r.dayOfMonth})</p>
+                    <p className="text-gray-400">{formatCurrency(r.amount)} • {r.active ? 'Đang bật' : 'Tạm tắt'}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button onClick={async () => { await api.patch(`/recurring/${r.ruleId}/toggle`); fetchRecurring(); }} className="text-indigo-600">Bật/Tắt</button>
+                    <button onClick={async () => { await api.delete(`/recurring/${r.ruleId}`); fetchRecurring(); }} className="text-rose-600">Xóa</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Import Batches History Modal */}
+      {showBatchesModal && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl w-full max-w-lg p-6 space-y-4 max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-gray-900">Lịch sử các đợt Import</h2>
+              <button onClick={() => setShowBatchesModal(false)} className="text-sm text-gray-500">Đóng</button>
+            </div>
+            <div className="divide-y divide-gray-100">
+              {allBatches.map(b => (
+                <div key={b.batchId} className="py-2.5 flex items-center justify-between text-xs">
+                  <div>
+                    <p className="font-medium text-gray-800">{b.fileName} ({b.fileType})</p>
+                    <p className="text-gray-400">{new Date(b.uploadedAt).toLocaleString('vi-VN')} • Trạng thái: {b.status}</p>
+                  </div>
+                  {b.status === 'PENDING_REVIEW' && (
+                    <button onClick={() => { setShowBatchesModal(false); setActiveBatch(b); }} className="text-indigo-600 font-medium">Duyệt nháp</button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Split Transaction Modal */}
+      {splitTx && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+          <form onSubmit={handleSplitSubmit} className="bg-white rounded-2xl w-full max-w-md p-6 space-y-3">
+            <h2 className="text-base font-semibold text-gray-900">Tách giao dịch ({formatCurrency(splitTx.amount)})</h2>
+            {splitParts.map((p, idx) => (
+              <div key={idx} className="grid grid-cols-3 gap-2 border p-2 rounded-lg">
+                <input required type="number" min="1" value={p.amount} onChange={e => setSplitParts(arr => arr.map((item, i) => i === idx ? { ...item, amount: e.target.value } : item))} placeholder="Số tiền" className="border rounded px-2 py-1 text-xs" />
+                <select value={p.categoryId} onChange={e => setSplitParts(arr => arr.map((item, i) => i === idx ? { ...item, categoryId: e.target.value } : item))} className="border rounded px-2 py-1 text-xs">
+                  <option value="">— Danh mục —</option>
+                  {categories.filter(c => c.type === splitTx.type).map(c => (
+                    <option key={c.categoryId} value={c.categoryId}>{c.icon} {c.name}</option>
+                  ))}
+                </select>
+                <input value={p.note} onChange={e => setSplitParts(arr => arr.map((item, i) => i === idx ? { ...item, note: e.target.value } : item))} placeholder="Ghi chú" className="border rounded px-2 py-1 text-xs" />
+              </div>
+            ))}
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setSplitTx(null)} className="px-3 py-1.5 text-sm text-gray-600">Hủy</button>
+              <button type="submit" className="px-4 py-1.5 text-sm bg-indigo-600 text-white rounded-lg">Xác nhận tách</button>
+            </div>
+          </form>
+        </div>
       )}
     </FinverseLayout>
   );

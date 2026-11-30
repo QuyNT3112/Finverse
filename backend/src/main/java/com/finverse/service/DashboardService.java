@@ -4,6 +4,9 @@ import com.finverse.dto.budget.BudgetResponse;
 import com.finverse.dto.dashboard.DashboardResponse;
 import com.finverse.dto.dashboard.DashboardResponse.CategoryBreakdownItem;
 import com.finverse.dto.dashboard.DashboardResponse.MonthlyComparisonItem;
+import com.finverse.dto.dashboard.DashboardResponse.TopExpenseItem;
+import com.finverse.dto.wallet.WalletSummaryResponse;
+import com.finverse.entity.Transaction.TransactionStatus;
 import com.finverse.entity.TransactionType;
 import com.finverse.exception.BadRequestException;
 import com.finverse.repository.TransactionRepository;
@@ -23,13 +26,15 @@ public class DashboardService {
 
     private final TransactionRepository txRepo;
     private final BudgetService budgetService;
+    private final WalletService walletService;
 
-    public DashboardService(TransactionRepository txRepo, BudgetService budgetService) {
+    public DashboardService(TransactionRepository txRepo, BudgetService budgetService, WalletService walletService) {
         this.txRepo = txRepo;
         this.budgetService = budgetService;
+        this.walletService = walletService;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public DashboardResponse getSummary(Long userId, String periodMonth) {
         YearMonth ym = parseYearMonth(periodMonth);
         LocalDate from = ym.atDay(1);
@@ -38,6 +43,50 @@ public class DashboardService {
         BigDecimal totalIncome = nvl(txRepo.sumByUserAndTypeAndPeriod(userId, TransactionType.INCOME, from, to));
         BigDecimal totalExpense = nvl(txRepo.sumByUserAndTypeAndPeriod(userId, TransactionType.EXPENSE, from, to));
         BigDecimal balance = totalIncome.subtract(totalExpense);
+
+        // Previous month comparison (MoM)
+        YearMonth prevYm = ym.minusMonths(1);
+        BigDecimal prevIncome = nvl(txRepo.sumByUserAndTypeAndPeriod(
+                userId, TransactionType.INCOME, prevYm.atDay(1), prevYm.atEndOfMonth()));
+        BigDecimal prevExpense = nvl(txRepo.sumByUserAndTypeAndPeriod(
+                userId, TransactionType.EXPENSE, prevYm.atDay(1), prevYm.atEndOfMonth()));
+
+        double incomeChangePct = calcChangePct(totalIncome, prevIncome);
+        double expenseChangePct = calcChangePct(totalExpense, prevExpense);
+        double savingsRate = totalIncome.compareTo(BigDecimal.ZERO) > 0
+                ? balance.multiply(BigDecimal.valueOf(100))
+                        .divide(totalIncome, 1, RoundingMode.HALF_UP)
+                        .doubleValue()
+                : 0.0;
+
+        // Deterministic end-of-month projected expense
+        BigDecimal projectedExpense = totalExpense;
+        YearMonth nowYm = YearMonth.now();
+        if (ym.equals(nowYm) && totalExpense.compareTo(BigDecimal.ZERO) > 0) {
+            int dayOfMonth = Math.max(1, LocalDate.now().getDayOfMonth());
+            int daysInMonth = ym.lengthOfMonth();
+            projectedExpense = totalExpense
+                    .multiply(BigDecimal.valueOf(daysInMonth))
+                    .divide(BigDecimal.valueOf(dayOfMonth), 0, RoundingMode.HALF_UP);
+        }
+
+        // Top 5 expenses in period
+        List<TopExpenseItem> topExpenses = txRepo
+                .findTop5ByUser_UserIdAndStatusAndTypeAndTxDateBetweenOrderByAmountDesc(
+                        userId, TransactionStatus.CONFIRMED, TransactionType.EXPENSE, from, to)
+                .stream()
+                .map(t -> new TopExpenseItem(
+                        t.getTxId(),
+                        t.getTxDate(),
+                        t.getAmount(),
+                        t.getNote(),
+                        t.getCategory() != null ? t.getCategory().getName() : "Chưa phân loại",
+                        t.getCategory() != null ? t.getCategory().getIcon() : "📦"
+                ))
+                .toList();
+
+        // Wallet Net Worth summary
+        WalletSummaryResponse walletSummary = walletService.list(userId);
 
         // Expense breakdown by category (CONFIRMED only)
         List<Object[]> rows = txRepo.sumConfirmedExpenseByCategoryAndPeriod(userId, from, to);
@@ -78,10 +127,29 @@ public class DashboardService {
                 totalIncome,
                 totalExpense,
                 balance,
+                prevIncome,
+                prevExpense,
+                incomeChangePct,
+                expenseChangePct,
+                savingsRate,
+                projectedExpense,
+                walletSummary.totalNetWorth(),
+                walletSummary.wallets(),
+                topExpenses,
                 expenseByCategory,
                 monthlyComparison,
                 budgetAlerts
         );
+    }
+
+    private double calcChangePct(BigDecimal current, BigDecimal previous) {
+        if (previous == null || previous.compareTo(BigDecimal.ZERO) == 0) {
+            return current != null && current.compareTo(BigDecimal.ZERO) > 0 ? 100.0 : 0.0;
+        }
+        return current.subtract(previous)
+                .multiply(BigDecimal.valueOf(100))
+                .divide(previous, 1, RoundingMode.HALF_UP)
+                .doubleValue();
     }
 
     private BigDecimal nvl(BigDecimal v) {

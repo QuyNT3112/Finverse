@@ -132,6 +132,16 @@ export default function BudgetsPage() {
     fetchData();
   };
 
+  const handleCopyPreviousMonth = async () => {
+    setError('');
+    try {
+      await api.post('/budgets/copy-previous', null, { params: { month } });
+      fetchData();
+    } catch {
+      setError('Không thể sao chép ngân sách tháng trước');
+    }
+  };
+
   // ── Goal Handlers ──────────────────────────────────────────────────
 
   const openCreateGoal = () => {
@@ -236,6 +246,13 @@ export default function BudgetsPage() {
                 />
               </div>
               <button
+                onClick={handleCopyPreviousMonth}
+                className="flex items-center gap-1.5 bg-white border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg text-sm hover:bg-gray-50 transition-colors"
+                title="Sao chép các hạn mức từ tháng trước sang tháng này"
+              >
+                Sao chép tháng trước
+              </button>
+              <button
                 onClick={openCreateBudget}
                 className="flex items-center gap-1.5 bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-sm hover:bg-indigo-700 transition-colors"
               >
@@ -315,6 +332,17 @@ export default function BudgetsPage() {
                         </strong>
                       </span>
                     </div>
+
+                    {b.projectedSpent > 0 && (
+                      <div className="text-[11px] text-gray-500 bg-gray-50 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+                        <span>Dự kiến cuối tháng: <strong>{formatCurrency(b.projectedSpent)}</strong></span>
+                        {b.estimatedDaysToLimit !== null && b.estimatedDaysToLimit > 0 && (
+                          <span className="text-amber-700 font-medium">
+                            ~{b.estimatedDaysToLimit} ngày chạm trần
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -401,6 +429,22 @@ export default function BudgetsPage() {
                         ? 'Đã hoàn thành!'
                         : `Cần ${formatCurrency(g.monthlyRequiredAmount)}/tháng`}
                     </span>
+                  </div>
+
+                  {/* Milestones 25% / 50% / 75% / 100% */}
+                  <div className="flex items-center gap-1.5 pt-1">
+                    {[25, 50, 75, 100].map((m) => (
+                      <span
+                        key={m}
+                        className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
+                          g.progressPercent >= m
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-gray-100 text-gray-400'
+                        }`}
+                      >
+                        {m}%
+                      </span>
+                    ))}
                   </div>
                 </div>
               ))}

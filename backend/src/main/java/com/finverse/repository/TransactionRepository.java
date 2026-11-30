@@ -128,4 +128,12 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
         @Param("from") LocalDate from,
         @Param("to") LocalDate to
     );
+
+    List<Transaction> findTop5ByUser_UserIdAndStatusAndTypeAndTxDateBetweenOrderByAmountDesc(
+        Long userId,
+        TransactionStatus status,
+        TransactionType type,
+        LocalDate from,
+        LocalDate to
+    );
 }

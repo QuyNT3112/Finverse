@@ -20,5 +20,11 @@ public record CreateTransactionRequest(
     @Size(max = 500, message = "Ghi chú không được quá 500 ký tự")
     String note,
 
-    Long categoryId
-) {}
+    Long categoryId,
+
+    Long walletId
+) {
+    public CreateTransactionRequest(LocalDate txDate, BigDecimal amount, TransactionType type, String note, Long categoryId) {
+        this(txDate, amount, type, note, categoryId, null);
+    }
+}

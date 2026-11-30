@@ -18,5 +18,11 @@ public record UpdateTransactionRequest(
     @Size(max = 500)
     String note,
 
-    Long categoryId
-) {}
+    Long categoryId,
+
+    Long walletId
+) {
+    public UpdateTransactionRequest(LocalDate txDate, BigDecimal amount, TransactionType type, String note, Long categoryId) {
+        this(txDate, amount, type, note, categoryId, null);
+    }
+}

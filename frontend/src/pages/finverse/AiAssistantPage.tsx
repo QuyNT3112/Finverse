@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import FinverseLayout from '../../components/finverse/FinverseLayout';
 import api from '../../services/finverseApi';
-import type { AiChatResponse, AiLogAlert, LogType } from '../../types/finverse';
+import type { AiChatResponse, AiLogAlert, HealthScore, LogType, Transaction } from '../../types/finverse';
 
 interface ChatMessage {
   id: string;
@@ -26,7 +26,8 @@ const SUGGESTED_QUESTIONS = [
   'Tháng này khoản chi nào tăng bất thường?',
   'Tôi cần cắt giảm nhóm chi nào để đạt mục tiêu tiết kiệm?',
   'Tình hình ngân sách tháng này thế nào?',
-  'Tổng thu, tổng chi và số dư kỳ này là bao nhiêu?',
+  'Nếu giảm chi Ăn uống 15% mỗi tháng thì bao lâu đạt mục tiêu tiết kiệm?',
+  'Tổng thu, tổng chi và số dư các ví hiện tại là bao nhiêu?',
 ];
 
 function currentYearMonth(): string {
@@ -45,6 +46,10 @@ export default function AiAssistantPage() {
   const [sending, setSending] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [error, setError] = useState('');
+  const [healthScore, setHealthScore] = useState<HealthScore | null>(null);
+  const [quickTxText, setQuickTxText] = useState('');
+  const [quickDrafts, setQuickDrafts] = useState<Transaction[]>([]);
+  const [parsingTx, setParsingTx] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   const parseStoredPrompt = (raw: string): { period: string; text: string } => {
@@ -102,6 +107,37 @@ export default function AiAssistantPage() {
   useEffect(() => {
     fetchHistory(historyFilter);
   }, [historyFilter]);
+
+  useEffect(() => {
+    api.get<HealthScore>('/ai/health-score', { params: { month: periodMonth } })
+      .then((res) => setHealthScore(res.data))
+      .catch(() => setHealthScore(null));
+  }, [periodMonth]);
+
+  const handleQuickParseTx = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickTxText.trim() || parsingTx) return;
+    setParsingTx(true);
+    setError('');
+    try {
+      const res = await api.post<Transaction[]>('/ai/parse-transaction', { text: quickTxText.trim() });
+      setQuickDrafts((prev) => [...res.data, ...prev]);
+      setQuickTxText('');
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Không thể tách giao dịch';
+      setError(msg);
+    } finally {
+      setParsingTx(false);
+    }
+  };
+
+  const confirmQuickDraft = async (txId: number) => {
+    await api.post(`/transactions/${txId}/confirm`);
+    setQuickDrafts((prev) => prev.filter((t) => t.txId !== txId));
+    api.get<HealthScore>('/ai/health-score', { params: { month: periodMonth } })
+      .then((res) => setHealthScore(res.data))
+      .catch(() => {});
+  };
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -181,6 +217,61 @@ export default function AiAssistantPage() {
               onChange={(e) => setPeriodMonth(e.target.value)}
               className="text-sm font-semibold text-slate-800 bg-transparent focus:outline-none"
             />
+          </div>
+        </div>
+
+        {/* Financial Health Score + Chat-to-Transaction Quick Bar */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {healthScore && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center justify-between gap-4">
+              <div>
+                <p className="text-xs text-slate-500 font-medium">Điểm sức khỏe tài chính ({healthScore.periodMonth})</p>
+                <div className="flex items-baseline gap-2 mt-1">
+                  <span className="text-2xl font-bold text-indigo-700">{healthScore.score}/100</span>
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
+                    {healthScore.grade}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-1">{healthScore.advice}</p>
+              </div>
+            </div>
+          )}
+
+          <div className={`${healthScore ? 'lg:col-span-2' : 'lg:col-span-3'} bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5`}>
+            <form onSubmit={handleQuickParseTx} className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={quickTxText}
+                onChange={(e) => setQuickTxText(e.target.value)}
+                placeholder="Nhập nhanh bằng câu nói (VD: Sáng ăn phở 50k, trưa đổ xăng 80k)..."
+                className="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              <button
+                type="submit"
+                disabled={parsingTx || !quickTxText.trim()}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-medium whitespace-nowrap"
+              >
+                {parsingTx ? 'Đang tách...' : 'Tách thành Nháp'}
+              </button>
+            </form>
+            {quickDrafts.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {quickDrafts.map((d) => (
+                  <div key={d.txId} className="flex items-center gap-2 text-xs bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5">
+                    <span>{d.categoryIcon || '📦'}</span>
+                    <span className="font-medium text-slate-800">{d.note}</span>
+                    <span className="font-semibold text-rose-600">{new Intl.NumberFormat('vi-VN').format(d.amount)} ₫</span>
+                    <button
+                      type="button"
+                      onClick={() => confirmQuickDraft(d.txId)}
+                      className="ml-1 px-2 py-0.5 rounded-lg bg-emerald-600 text-white text-[11px] hover:bg-emerald-700"
+                    >
+                      Xác nhận lưu
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 

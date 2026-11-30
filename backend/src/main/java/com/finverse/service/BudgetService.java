@@ -132,6 +132,32 @@ public class BudgetService {
                 .toList();
     }
 
+    @Transactional
+    public List<BudgetResponse> copyFromPreviousMonth(Long userId, String targetMonth) {
+        YearMonth targetYm = parseYearMonth(targetMonth);
+        YearMonth prevYm = targetYm.minusMonths(1);
+        List<Budget> prevBudgets = budgetRepo.findByUser_UserIdAndPeriodMonthOrderByCategory_NameAsc(userId, prevYm.toString());
+        if (prevBudgets.isEmpty()) {
+            return listByMonth(userId, targetYm.toString());
+        }
+        for (Budget prev : prevBudgets) {
+            boolean exists = budgetRepo
+                    .findByUser_UserIdAndCategory_CategoryIdAndPeriodMonth(
+                            userId, prev.getCategory().getCategoryId(), targetYm.toString())
+                    .isPresent();
+            if (!exists) {
+                Budget copy = new Budget();
+                copy.setUser(prev.getUser());
+                copy.setCategory(prev.getCategory());
+                copy.setPeriodMonth(targetYm.toString());
+                copy.setLimitAmount(prev.getLimitAmount());
+                copy.setAlertThreshold(prev.getAlertThreshold());
+                budgetRepo.save(copy);
+            }
+        }
+        return listByMonth(userId, targetYm.toString());
+    }
+
     private void recordAlertIfNeeded(User user, Budget budget, BudgetResponse res) {
         if (!res.alertTriggered()) return;
 
@@ -174,6 +200,26 @@ public class BudgetService {
             statusLevel = "SAFE";
         }
 
+        BigDecimal projectedSpent = spent;
+        Integer estimatedDaysToLimit = null;
+        YearMonth budgetYm = YearMonth.from(from);
+        YearMonth nowYm = YearMonth.now();
+        if (budgetYm.equals(nowYm) && spent.compareTo(BigDecimal.ZERO) > 0) {
+            int dayOfMonth = Math.max(1, LocalDate.now().getDayOfMonth());
+            int daysInMonth = budgetYm.lengthOfMonth();
+            projectedSpent = spent.multiply(BigDecimal.valueOf(daysInMonth))
+                    .divide(BigDecimal.valueOf(dayOfMonth), 0, RoundingMode.HALF_UP);
+            if (spent.compareTo(b.getLimitAmount()) < 0) {
+                BigDecimal dailyRate = spent.divide(BigDecimal.valueOf(dayOfMonth), 2, RoundingMode.HALF_UP);
+                if (dailyRate.compareTo(BigDecimal.ZERO) > 0) {
+                    BigDecimal remaining = b.getLimitAmount().subtract(spent);
+                    estimatedDaysToLimit = remaining.divide(dailyRate, 0, RoundingMode.CEILING).intValue();
+                }
+            } else {
+                estimatedDaysToLimit = 0;
+            }
+        }
+
         return new BudgetResponse(
                 b.getBudgetId(),
                 b.getCategory().getCategoryId(),
@@ -185,7 +231,9 @@ public class BudgetService {
                 usagePercent,
                 threshold,
                 statusLevel,
-                usagePercent >= threshold
+                usagePercent >= threshold,
+                projectedSpent,
+                estimatedDaysToLimit
         );
     }
 

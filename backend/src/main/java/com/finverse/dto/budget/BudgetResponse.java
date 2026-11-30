@@ -13,5 +13,7 @@ public record BudgetResponse(
         double usagePercent,
         int alertThreshold,
         String statusLevel,
-        boolean alertTriggered
+        boolean alertTriggered,
+        BigDecimal projectedSpent,
+        Integer estimatedDaysToLimit
 ) {}

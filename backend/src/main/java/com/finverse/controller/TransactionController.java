@@ -96,4 +96,21 @@ public class TransactionController {
         transactionService.delete(principal.getUserId(), id);
         return ResponseEntity.ok(Map.of("message", "Giao dịch đã được xóa thành công"));
     }
+
+    @PostMapping("/{id}/confirm")
+    public ResponseEntity<TransactionResponse> confirmDraft(
+            @AuthenticationPrincipal FinverseUserPrincipal principal,
+            @PathVariable Long id
+    ) {
+        return ResponseEntity.ok(transactionService.confirmDraft(principal.getUserId(), id));
+    }
+
+    @PostMapping("/{id}/split")
+    public ResponseEntity<java.util.List<TransactionResponse>> split(
+            @AuthenticationPrincipal FinverseUserPrincipal principal,
+            @PathVariable Long id,
+            @Valid @RequestBody SplitTransactionRequest request
+    ) {
+        return ResponseEntity.ok(transactionService.splitTransaction(principal.getUserId(), id, request));
+    }
 }

@@ -38,6 +38,7 @@ public class AIOrchestrator {
     private final String fallbackUrl;
     private final String fallbackModel;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public AIOrchestrator(
             RestClient.Builder restClientBuilder,
             ObjectMapper objectMapper,
@@ -56,6 +57,16 @@ public class AIOrchestrator {
         this.fallbackEnabled = fallbackEnabled;
         this.fallbackUrl = fallbackUrl;
         this.fallbackModel = fallbackModel;
+    }
+
+    public AIOrchestrator(
+            RestClient.Builder restClientBuilder,
+            ObjectMapper objectMapper,
+            String apiKey,
+            String baseUrl,
+            String model
+    ) {
+        this(restClientBuilder, objectMapper, apiKey, baseUrl, model, false, "", "");
     }
 
     public record CategorizationSuggestion(int index, Long suggestedCategoryId, Double confidence) {}
@@ -204,6 +215,31 @@ public class AIOrchestrator {
             """.formatted(LocalDate.now(), rawStatementText);
 
         return extractRowsWithLlm(prompt, "Giao dịch chuẩn hóa AI");
+    }
+
+    /**
+     * Chat-to-Transaction: parses natural Vietnamese text like
+     * "Sáng ăn phở 50k, trưa đổ xăng 80k" into DRAFT ParsedTransactionRow items.
+     */
+    public List<ParsedTransactionRow> parseNaturalLanguageTransactions(String text) {
+        if (text == null || text.isBlank()) {
+            return List.of();
+        }
+        String prompt = """
+            Bạn là hệ thống bóc tách giao dịch từ câu nói tự nhiên tiếng Việt của FINVERSE.
+            Hãy tách các giao dịch thu/chi trong câu sau và trả về JSON array thuần túy (không markdown):
+            [{"txDate":"YYYY-MM-DD","amount":50000,"type":"EXPENSE","note":"Ăn phở"}]
+            Quy tắc:
+            - Chuyển đổi đơn vị k/nghìn (50k -> 50000), tr/triệu (2tr -> 2000000).
+            - Nếu không nhắc ngày cụ thể, dùng ngày hôm nay: %s. Nếu nói "hôm qua", dùng %s.
+            - type chỉ được là "INCOME" hoặc "EXPENSE".
+            - Nếu không có giao dịch nào, trả về [].
+
+            Câu người dùng:
+            %s
+            """.formatted(LocalDate.now(), LocalDate.now().minusDays(1), text);
+
+        return extractRowsWithLlm(prompt, "Nhập nhanh từ chat");
     }
 
     private List<ParsedTransactionRow> extractRowsWithLlm(String prompt, String defaultNote) {

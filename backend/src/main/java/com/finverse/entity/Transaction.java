@@ -35,6 +35,14 @@ public class Transaction {
     @JoinColumn(name = "batch_id")
     private ImportBatch batch;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "wallet_id")
+    private Wallet wallet;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "target_wallet_id")
+    private Wallet targetWallet;
+
     @Column(name = "tx_date", nullable = false)
     private LocalDate txDate;
 
@@ -126,6 +134,12 @@ public class Transaction {
 
     public Boolean getIsDuplicateWarning() { return isDuplicateWarning; }
     public void setIsDuplicateWarning(Boolean isDuplicateWarning) { this.isDuplicateWarning = isDuplicateWarning; }
+
+    public Wallet getWallet() { return wallet; }
+    public void setWallet(Wallet wallet) { this.wallet = wallet; }
+
+    public Wallet getTargetWallet() { return targetWallet; }
+    public void setTargetWallet(Wallet targetWallet) { this.targetWallet = targetWallet; }
 
     @Override
     public boolean equals(Object o) {

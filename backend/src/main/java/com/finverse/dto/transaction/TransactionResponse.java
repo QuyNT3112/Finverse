@@ -18,5 +18,10 @@ public record TransactionResponse(
     Long categoryId,
     String categoryName,
     String categoryIcon,
-    Long batchId
+    Long batchId,
+    Long walletId,
+    String walletName,
+    String walletIcon,
+    Long targetWalletId,
+    String targetWalletName
 ) {}

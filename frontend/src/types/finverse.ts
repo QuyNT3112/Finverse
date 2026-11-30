@@ -1,8 +1,9 @@
 // FINVERSE API types
 
-export type TransactionType = 'INCOME' | 'EXPENSE';
+export type TransactionType = 'INCOME' | 'EXPENSE' | 'TRANSFER';
 export type TransactionStatus = 'DRAFT' | 'CONFIRMED';
 export type LogType = 'CHAT' | 'ALERT';
+export type WalletType = 'CASH' | 'BANK' | 'EWALLET' | 'CREDIT_CARD';
 
 export interface User {
   userId: number;
@@ -40,6 +41,11 @@ export interface Transaction {
   categoryName: string | null;
   categoryIcon: string | null;
   batchId: number | null;
+  walletId: number | null;
+  walletName: string | null;
+  walletIcon: string | null;
+  targetWalletId: number | null;
+  targetWalletName: string | null;
 }
 
 export interface PageResponse<T> {
@@ -56,6 +62,7 @@ export interface CreateTransactionPayload {
   type: TransactionType;
   note: string;
   categoryId?: number | null;
+  walletId?: number | null;
 }
 
 export interface AiLogAlert {
@@ -106,6 +113,8 @@ export interface Budget {
   alertThreshold: number;
   statusLevel: BudgetStatusLevel;
   alertTriggered: boolean;
+  projectedSpent: number;
+  estimatedDaysToLimit: number | null;
 }
 
 export interface CreateBudgetPayload {
@@ -149,11 +158,69 @@ export interface MonthlyComparisonItem {
   expense: number;
 }
 
+export interface TopExpenseItem {
+  txId: number;
+  txDate: string;
+  amount: number;
+  note: string;
+  categoryName: string;
+  categoryIcon: string;
+}
+
+export interface Wallet {
+  walletId: number;
+  name: string;
+  walletType: WalletType;
+  balance: number;
+  icon: string;
+  isDefault: boolean;
+  createdAt: string;
+}
+
+export interface WalletSummary {
+  totalNetWorth: number;
+  wallets: Wallet[];
+}
+
+export interface RecurringRule {
+  ruleId: number;
+  title: string;
+  amount: number;
+  type: TransactionType;
+  dayOfMonth: number;
+  active: boolean;
+  lastGeneratedMonth: string | null;
+  categoryId: number | null;
+  categoryName: string | null;
+  categoryIcon: string | null;
+  walletId: number | null;
+  walletName: string | null;
+}
+
+export interface HealthScore {
+  periodMonth: string;
+  score: number;
+  grade: string;
+  savingsRate: number;
+  budgetsWithinLimit: number;
+  totalBudgets: number;
+  advice: string;
+}
+
 export interface DashboardSummary {
   periodMonth: string;
   totalIncome: number;
   totalExpense: number;
   balance: number;
+  prevIncome: number;
+  prevExpense: number;
+  incomeChangePct: number;
+  expenseChangePct: number;
+  savingsRate: number;
+  projectedExpense: number;
+  totalNetWorth: number;
+  wallets: Wallet[];
+  topExpenses: TopExpenseItem[];
   expenseByCategory: CategoryBreakdownItem[];
   monthlyComparison: MonthlyComparisonItem[];
   budgetAlerts: Budget[];

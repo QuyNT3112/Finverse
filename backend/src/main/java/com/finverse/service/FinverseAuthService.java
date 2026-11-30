@@ -1,6 +1,7 @@
 package com.finverse.service;
 
 import com.finverse.config.DefaultCategorySeeder;
+import com.finverse.config.DefaultWalletSeeder;
 import com.finverse.dto.auth.AuthResponse;
 import com.finverse.dto.auth.LoginRequest;
 import com.finverse.dto.auth.RegisterRequest;
@@ -27,17 +28,20 @@ public class FinverseAuthService {
     private final AuthenticationManager authManager;
     private final FinverseJwtService jwtService;
     private final DefaultCategorySeeder categorySeeder;
+    private final DefaultWalletSeeder walletSeeder;
 
     public FinverseAuthService(UserRepository userRepository,
                                PasswordEncoder passwordEncoder,
                                AuthenticationManager authManager,
                                FinverseJwtService jwtService,
-                               DefaultCategorySeeder categorySeeder) {
+                               DefaultCategorySeeder categorySeeder,
+                               DefaultWalletSeeder walletSeeder) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.authManager = authManager;
         this.jwtService = jwtService;
         this.categorySeeder = categorySeeder;
+        this.walletSeeder = walletSeeder;
     }
 
     @Transactional
@@ -50,8 +54,9 @@ public class FinverseAuthService {
         User user = new User(email, passwordEncoder.encode(request.password()), request.fullName().trim());
         User saved = userRepository.save(user);
 
-        // Seed default categories for the new user
+        // Seed default categories & wallets for the new user
         categorySeeder.seedDefaultCategories(saved);
+        walletSeeder.seedDefaultWallets(saved);
 
         FinverseUserPrincipal principal = new FinverseUserPrincipal(saved);
         String token = jwtService.generateToken(principal);

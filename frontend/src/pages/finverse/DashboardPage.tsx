@@ -108,7 +108,12 @@ export default function DashboardPage() {
                 <p className="mt-3 text-2xl font-bold text-emerald-600">
                   {formatCurrency(data.totalIncome)}
                 </p>
-                <p className="mt-1 text-xs text-gray-400">Kỳ {data.periodMonth}</p>
+                <p className="mt-1 text-xs text-gray-400">
+                  Kỳ {data.periodMonth} •{' '}
+                  <span className={data.incomeChangePct >= 0 ? 'text-emerald-600 font-medium' : 'text-rose-600 font-medium'}>
+                    {data.incomeChangePct >= 0 ? '+' : ''}{data.incomeChangePct}% so với tháng trước
+                  </span>
+                </p>
               </div>
 
               <div className="bg-white rounded-xl border border-gray-200 p-5">
@@ -121,7 +126,12 @@ export default function DashboardPage() {
                 <p className="mt-3 text-2xl font-bold text-rose-600">
                   {formatCurrency(data.totalExpense)}
                 </p>
-                <p className="mt-1 text-xs text-gray-400">Kỳ {data.periodMonth}</p>
+                <p className="mt-1 text-xs text-gray-400">
+                  Kỳ {data.periodMonth} •{' '}
+                  <span className={data.expenseChangePct <= 0 ? 'text-emerald-600 font-medium' : 'text-rose-600 font-medium'}>
+                    {data.expenseChangePct >= 0 ? '+' : ''}{data.expenseChangePct}% so với tháng trước
+                  </span>
+                </p>
               </div>
 
               <div className="bg-white rounded-xl border border-gray-200 p-5">
@@ -265,6 +275,77 @@ export default function DashboardPage() {
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
+              </div>
+            </div>
+
+            {/* Extended Metrics: Net Worth, Savings Rate, Projected Spend */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="bg-white rounded-xl border border-gray-200 p-4">
+                <span className="text-xs font-medium text-gray-500">Tổng tài sản ròng (Đa ví)</span>
+                <p className="mt-1 text-xl font-bold text-indigo-700">{formatCurrency(data.totalNetWorth ?? 0)}</p>
+                <p className="text-xs text-gray-400 mt-0.5">{data.wallets?.length ?? 0} nguồn tiền đang theo dõi</p>
+              </div>
+              <div className="bg-white rounded-xl border border-gray-200 p-4">
+                <span className="text-xs font-medium text-gray-500">Tỷ lệ tiết kiệm kỳ này</span>
+                <p className={`mt-1 text-xl font-bold ${data.savingsRate >= 20 ? 'text-emerald-600' : 'text-amber-600'}`}>
+                  {data.savingsRate ?? 0}%
+                </p>
+                <p className="text-xs text-gray-400 mt-0.5">Mục tiêu khuyến nghị: ≥ 20%</p>
+              </div>
+              <div className="bg-white rounded-xl border border-gray-200 p-4">
+                <span className="text-xs font-medium text-gray-500">Dự báo chi cuối tháng</span>
+                <p className="mt-1 text-xl font-bold text-gray-900">{formatCurrency(data.projectedExpense ?? data.totalExpense)}</p>
+                <p className="text-xs text-gray-400 mt-0.5">Ước tính theo tốc độ chi/ngày hiện tại</p>
+              </div>
+            </div>
+
+            {/* Top 5 Largest Expenses & Wallets Breakdown */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="bg-white rounded-xl border border-gray-200 p-5">
+                <h2 className="text-sm font-semibold text-gray-900 mb-3">
+                  Top 5 khoản chi lớn nhất ({data.periodMonth})
+                </h2>
+                {(!data.topExpenses || data.topExpenses.length === 0) ? (
+                  <p className="text-xs text-gray-400 py-4">Chưa có khoản chi nào trong kỳ.</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {data.topExpenses.map((t) => (
+                      <div key={t.txId} className="flex items-center justify-between text-xs py-1.5 border-b border-gray-100 last:border-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span>{t.categoryIcon}</span>
+                          <div className="min-w-0">
+                            <p className="font-medium text-gray-800 truncate">{t.note || t.categoryName}</p>
+                            <p className="text-[11px] text-gray-400">{t.txDate} • {t.categoryName}</p>
+                          </div>
+                        </div>
+                        <span className="font-semibold text-rose-600 shrink-0 ml-2">{formatCurrency(t.amount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-white rounded-xl border border-gray-200 p-5">
+                <h2 className="text-sm font-semibold text-gray-900 mb-3">
+                  Số dư các nguồn tiền (Ví)
+                </h2>
+                {(!data.wallets || data.wallets.length === 0) ? (
+                  <p className="text-xs text-gray-400 py-4">Chưa có ví nào.</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {data.wallets.map((w) => (
+                      <div key={w.walletId} className="flex items-center justify-between text-xs py-1.5 border-b border-gray-100 last:border-0">
+                        <div className="flex items-center gap-2">
+                          <span>{w.icon}</span>
+                          <span className="font-medium text-gray-800">{w.name}</span>
+                        </div>
+                        <span className={`font-semibold ${w.balance >= 0 ? 'text-gray-900' : 'text-rose-600'}`}>
+                          {formatCurrency(w.balance)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </>

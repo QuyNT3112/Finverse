@@ -7,6 +7,7 @@ import DashboardPage from './pages/finverse/DashboardPage';
 import TransactionsPage from './pages/finverse/TransactionsPage';
 import BudgetsPage from './pages/finverse/BudgetsPage';
 import AiAssistantPage from './pages/finverse/AiAssistantPage';
+import WalletsPage from './pages/finverse/WalletsPage';
 
 export default function FinverseApp() {
   return (
@@ -22,6 +23,7 @@ export default function FinverseApp() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/transactions" element={<TransactionsPage />} />
             <Route path="/budgets" element={<BudgetsPage />} />
+            <Route path="/wallets" element={<WalletsPage />} />
             <Route path="/ai-assistant" element={<AiAssistantPage />} />
           </Route>
 

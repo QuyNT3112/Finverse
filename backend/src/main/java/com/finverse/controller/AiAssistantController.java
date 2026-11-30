@@ -3,6 +3,9 @@ package com.finverse.controller;
 import com.finverse.dto.ai.AiChatRequest;
 import com.finverse.dto.ai.AiChatResponse;
 import com.finverse.dto.ai.AiLogResponse;
+import com.finverse.dto.ai.HealthScoreResponse;
+import com.finverse.dto.ai.ParseTransactionTextRequest;
+import com.finverse.dto.transaction.TransactionResponse;
 import com.finverse.entity.AiLogAlert.LogType;
 import com.finverse.security.FinverseUserPrincipal;
 import com.finverse.service.AiAssistantService;
@@ -37,5 +40,21 @@ public class AiAssistantController {
             @RequestParam(required = false) LogType type
     ) {
         return ResponseEntity.ok(aiAssistantService.getHistory(principal.getUserId(), type));
+    }
+
+    @PostMapping("/parse-transaction")
+    public ResponseEntity<List<TransactionResponse>> parseTransaction(
+            @AuthenticationPrincipal FinverseUserPrincipal principal,
+            @Valid @RequestBody ParseTransactionTextRequest req
+    ) {
+        return ResponseEntity.ok(aiAssistantService.parseNaturalTextToDrafts(principal.getUserId(), req.text()));
+    }
+
+    @GetMapping("/health-score")
+    public ResponseEntity<HealthScoreResponse> healthScore(
+            @AuthenticationPrincipal FinverseUserPrincipal principal,
+            @RequestParam(required = false) String month
+    ) {
+        return ResponseEntity.ok(aiAssistantService.getHealthScore(principal.getUserId(), month));
     }
 }

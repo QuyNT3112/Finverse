@@ -4,15 +4,24 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finverse.dto.ai.AiChatRequest;
 import com.finverse.dto.ai.AiChatResponse;
 import com.finverse.dto.ai.AiLogResponse;
+import com.finverse.dto.ai.HealthScoreResponse;
 import com.finverse.dto.budget.BudgetResponse;
 import com.finverse.dto.dashboard.DashboardResponse;
+import com.finverse.dto.file.ParsedTransactionRow;
 import com.finverse.dto.goal.SavingGoalResponse;
+import com.finverse.dto.transaction.TransactionResponse;
+import com.finverse.dto.wallet.WalletSummaryResponse;
 import com.finverse.entity.AiLogAlert;
 import com.finverse.entity.AiLogAlert.LogType;
+import com.finverse.entity.Category;
+import com.finverse.entity.Transaction;
+import com.finverse.entity.Transaction.TransactionStatus;
 import com.finverse.entity.User;
 import com.finverse.exception.BadRequestException;
 import com.finverse.exception.ResourceNotFoundException;
 import com.finverse.repository.AiLogAlertRepository;
+import com.finverse.repository.CategoryRepository;
+import com.finverse.repository.TransactionRepository;
 import com.finverse.repository.UserRepository;
 import com.finverse.service.AIOrchestrator.ChatResult;
 import org.springframework.stereotype.Service;
@@ -35,26 +44,38 @@ public class AiAssistantService {
     private final DashboardService dashboardService;
     private final BudgetService budgetService;
     private final SavingGoalService savingGoalService;
+    private final WalletService walletService;
     private final AIOrchestrator aiOrchestrator;
     private final AiLogAlertRepository aiLogRepo;
     private final UserRepository userRepo;
+    private final CategoryRepository categoryRepo;
+    private final TransactionRepository txRepo;
+    private final TransactionService txService;
     private final ObjectMapper objectMapper;
 
     public AiAssistantService(
             DashboardService dashboardService,
             BudgetService budgetService,
             SavingGoalService savingGoalService,
+            WalletService walletService,
             AIOrchestrator aiOrchestrator,
             AiLogAlertRepository aiLogRepo,
             UserRepository userRepo,
+            CategoryRepository categoryRepo,
+            TransactionRepository txRepo,
+            TransactionService txService,
             ObjectMapper objectMapper
     ) {
         this.dashboardService = dashboardService;
         this.budgetService = budgetService;
         this.savingGoalService = savingGoalService;
+        this.walletService = walletService;
         this.aiOrchestrator = aiOrchestrator;
         this.aiLogRepo = aiLogRepo;
         this.userRepo = userRepo;
+        this.categoryRepo = categoryRepo;
+        this.txRepo = txRepo;
+        this.txService = txService;
         this.objectMapper = objectMapper;
     }
 
@@ -79,8 +100,9 @@ public class AiAssistantService {
         } else {
             List<BudgetResponse> budgets = budgetService.listByMonth(userId, periodMonth);
             List<SavingGoalResponse> goals = savingGoalService.list(userId);
+            WalletSummaryResponse wallets = walletService.list(userId);
 
-            String contextJson = buildGroundedContextJson(summary, budgets, goals);
+            String contextJson = buildGroundedContextJson(summary, budgets, goals, wallets);
             String fallback = buildDeterministicFallback(summary, budgets, goals, question);
 
             ChatResult result = aiOrchestrator.answerFinancialQuestion(periodMonth, question, contextJson, fallback);
@@ -123,6 +145,65 @@ public class AiAssistantService {
                 .toList();
     }
 
+    @Transactional
+    public List<TransactionResponse> parseNaturalTextToDrafts(Long userId, String text) {
+        User user = userRepo.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Người dùng không tồn tại"));
+
+        List<ParsedTransactionRow> rows = aiOrchestrator.parseNaturalLanguageTransactions(text);
+        if (rows.isEmpty()) {
+            throw new BadRequestException("Không nhận diện được giao dịch nào từ câu nói. Ví dụ: 'Ăn trưa 50k, đổ xăng 80k'");
+        }
+
+        List<Transaction> drafts = new java.util.ArrayList<>(rows.size());
+        for (ParsedTransactionRow row : rows) {
+            Transaction draft = new Transaction();
+            draft.setUser(user);
+            draft.setTxDate(row.txDate());
+            draft.setAmount(row.amount());
+            draft.setType(row.type());
+            draft.setNote(row.note());
+            draft.setStatus(TransactionStatus.DRAFT);
+            draft.setIsDuplicateWarning(false);
+            drafts.add(draft);
+        }
+
+        List<Category> categories = categoryRepo.findByUser_UserIdOrderByTypeAscNameAsc(userId);
+        aiOrchestrator.categorizeDraftTransactions(drafts, categories);
+        List<Transaction> saved = txRepo.saveAll(drafts);
+        return saved.stream().map(txService::toResponse).toList();
+    }
+
+    @Transactional
+    public HealthScoreResponse getHealthScore(Long userId, String periodMonth) {
+        String ym = resolvePeriodMonth(periodMonth);
+        DashboardResponse summary = dashboardService.getSummary(userId, ym);
+        List<BudgetResponse> budgets = budgetService.listByMonth(userId, ym);
+
+        int score = 50;
+        double savingsRate = summary.savingsRate();
+        if (savingsRate >= 30) score += 25;
+        else if (savingsRate >= 15) score += 15;
+        else if (savingsRate > 0) score += 5;
+        else if (summary.totalExpense().compareTo(summary.totalIncome()) > 0) score -= 20;
+
+        int totalBudgets = budgets.size();
+        int withinLimit = (int) budgets.stream().filter(b -> b.usagePercent() < 100.0).count();
+        if (totalBudgets > 0) {
+            double ratio = (double) withinLimit / totalBudgets;
+            score += (int) Math.round(ratio * 25);
+        } else {
+            score += 10;
+        }
+        score = Math.max(0, Math.min(100, score));
+
+        String grade = score >= 80 ? "Xuất sắc" : score >= 60 ? "Tốt" : score >= 40 ? "Trung bình" : "Cần cải thiện";
+        String advice = "Kỳ " + ym + ": Tỷ lệ tiết kiệm " + savingsRate + "%, "
+                + (totalBudgets > 0 ? (withinLimit + "/" + totalBudgets + " ngân sách trong hạn mức.") : "chưa thiết lập ngân sách.");
+
+        return new HealthScoreResponse(ym, score, grade, savingsRate, withinLimit, totalBudgets, advice);
+    }
+
     private String resolvePeriodMonth(String periodMonth) {
         if (periodMonth == null || periodMonth.isBlank()) {
             return YearMonth.now().toString();
@@ -137,13 +218,17 @@ public class AiAssistantService {
     private String buildGroundedContextJson(
             DashboardResponse summary,
             List<BudgetResponse> budgets,
-            List<SavingGoalResponse> goals
+            List<SavingGoalResponse> goals,
+            WalletSummaryResponse wallets
     ) {
         Map<String, Object> ctx = new LinkedHashMap<>();
         ctx.put("periodMonth", summary.periodMonth());
         ctx.put("totalIncome", summary.totalIncome());
         ctx.put("totalExpense", summary.totalExpense());
         ctx.put("balance", summary.balance());
+        ctx.put("savingsRate", summary.savingsRate());
+        ctx.put("totalNetWorth", wallets.totalNetWorth());
+        ctx.put("wallets", wallets.wallets());
         ctx.put("expenseByCategory", summary.expenseByCategory());
         ctx.put("monthlyComparison", summary.monthlyComparison());
         ctx.put("budgets", budgets);

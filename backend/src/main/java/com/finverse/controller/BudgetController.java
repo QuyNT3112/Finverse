@@ -62,4 +62,12 @@ public class BudgetController {
     ) {
         return ResponseEntity.ok(budgetService.listAlerts(principal.getUserId()));
     }
+
+    @PostMapping("/copy-previous")
+    public ResponseEntity<List<BudgetResponse>> copyFromPrevious(
+            @AuthenticationPrincipal FinverseUserPrincipal principal,
+            @RequestParam(required = false) String month
+    ) {
+        return ResponseEntity.ok(budgetService.copyFromPreviousMonth(principal.getUserId(), month));
+    }
 }
