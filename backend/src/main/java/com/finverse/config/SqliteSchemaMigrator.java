@@ -31,8 +31,11 @@ public class SqliteSchemaMigrator implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        try (Connection conn = dataSource.getConnection()) {
-            String url = conn.getMetaData().getURL();
+        try {
+            String url;
+            try (Connection conn = dataSource.getConnection()) {
+                url = conn.getMetaData().getURL();
+            }
             if (url == null || !url.startsWith("jdbc:sqlite:")) {
                 return;
             }
