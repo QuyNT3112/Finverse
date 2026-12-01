@@ -10,6 +10,10 @@ spring:
       - optional:file:../.env[.properties]
   profiles:
     default: ${SPRING_PROFILES_ACTIVE:sqlite}
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 25MB
   jpa:
     hibernate:
       ddl-auto: update
@@ -34,6 +38,11 @@ app:
     model: ${AI_FALLBACK_MODEL:openai}
   upload:
     dir: ${UPLOAD_DIR:./uploads}
+  ocr:
+    cloud-fallback:
+      enabled: ${OCR_CLOUD_FALLBACK_ENABLED:true}
+      url: ${OCR_CLOUD_FALLBACK_URL:https://api.ocr.space/parse/image}
+      api-key: ${OCR_SPACE_API_KEY:helloworld}
 
 logging:
   level:

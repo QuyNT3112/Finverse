@@ -1,5 +1,7 @@
 package com.finverse.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finverse.dto.file.ColumnMapping;
 import com.finverse.dto.file.ParsedTransactionRow;
 import com.finverse.entity.ImportBatch.FileType;
@@ -14,8 +16,22 @@ import org.apache.poi.ss.usermodel.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
+
+import javax.imageio.IIOImage;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageOutputStream;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 
 import java.io.*;
 import java.math.BigDecimal;
@@ -51,7 +67,7 @@ public class FileParserService {
     private static final Pattern DATE_IN_TEXT = Pattern.compile("(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4})");
     private static final Pattern AMOUNT_IN_TEXT = Pattern.compile("([+-]?\\s*\\d{1,3}(?:[.,]\\d{3})+(?:[.,]\\d{1,2})?|[+-]?\\s*\\d{4,}(?:[.,]\\d{1,2})?)\\s*(?:₫|đ|vnd|d)?", Pattern.CASE_INSENSITIVE);
     private static final Pattern TOTAL_LINE = Pattern.compile(
-            "(?:tổng\\s*cộng|tong\\s*cong|thành\\s*tiền|thanh\\s*tien|total|thanh\\s*toán|thanh\\s*toan|số\\s*tiền|so\\s*tien)[^\\d]*(\\d[\\d.,]*)",
+            "(?:t[oôồổỗộ]ng\\s*c[oôồổỗộ]ng|tong\\s*cong|thành\\s*tiền|thanh\\s*tien|total|thanh\\s*toán|thanh\\s*toan|số\\s*tiền|so\\s*tien)[^\\d\\r\\n]*(\\d{1,3}(?:[.,]\\d{3})+|\\d{3,}(?:[.,]\\d{1,2})?)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Set<String> DATE_HEADERS = Set.of("ngày giao dịch", "ngay giao dich", "ngày", "ngay", "date", "tx_date", "txdate", "transaction_date");
@@ -59,8 +75,22 @@ public class FileParserService {
     private static final Set<String> NOTE_HEADERS = Set.of("nội dung", "noi dung", "mô tả", "mo ta", "diễn giải", "dien giai", "note", "description", "memo", "content");
     private static final Set<String> TYPE_HEADERS = Set.of("loại", "loai", "type", "thu/chi", "loại giao dịch", "loai giao dich");
 
+    private static final int CLOUD_OCR_MAX_BYTES = 950_000;
+
     @Value("${app.ocr.tessdata-path:}")
     private String tessdataPath;
+
+    @Value("${app.ocr.cloud-fallback.enabled:true}")
+    private boolean cloudOcrEnabled = true;
+
+    @Value("${app.ocr.cloud-fallback.url:https://api.ocr.space/parse/image}")
+    private String cloudOcrUrl = "https://api.ocr.space/parse/image";
+
+    @Value("${app.ocr.cloud-fallback.api-key:helloworld}")
+    private String cloudOcrApiKey = "helloworld";
+
+    private final RestClient restClient = RestClient.create();
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     /**
      * Determine supported FileType from filename extension.
@@ -171,32 +201,173 @@ public class FileParserService {
     }
 
     /**
-     * Extract raw text from Image or PDF using Tesseract OCR.
+     * Extract raw text from Image or PDF using local Tesseract OCR first,
+     * automatically falling back to keyless Cloud OCR (OCR.space) when local Tesseract is unavailable.
      */
     public String extractOcrText(Path filePath) {
         try {
-            ITesseract tesseract = new Tesseract();
-            String resolvedDatapath = resolveTessdataPath();
-            if (resolvedDatapath != null) {
-                tesseract.setDatapath(resolvedDatapath);
-                tesseract.setLanguage(Files.exists(Paths.get(resolvedDatapath, "vie.traineddata")) ? "vie+eng" : "eng");
+            return extractViaLocalTesseract(filePath);
+        } catch (TesseractException | Error ex) {
+            log.warn("Local Tesseract OCR unavailable for {} ({}). Trying Cloud OCR fallback...",
+                    filePath.getFileName(), ex.getMessage());
+            if (!cloudOcrEnabled) {
+                throw new BadRequestException(
+                        "Không thể nhận diện văn bản OCR từ tệp này (" + ex.getMessage() + "). Vui lòng kiểm tra cấu hình Tesseract hoặc dùng CSV/Excel.");
+            }
+            return extractViaCloudOcr(filePath);
+        }
+    }
+
+    private String extractViaLocalTesseract(Path filePath) throws TesseractException {
+        String resolvedDatapath = resolveTessdataPath();
+        if (resolvedDatapath == null) {
+            throw new TesseractException("Không tìm thấy thư mục tessdata cho Tesseract local");
+        }
+        ITesseract tesseract = new Tesseract();
+        tesseract.setDatapath(resolvedDatapath);
+        tesseract.setLanguage(Files.exists(Paths.get(resolvedDatapath, "vie.traineddata")) ? "vie+eng" : "eng");
+
+        String text = tesseract.doOCR(filePath.toFile());
+        if (text == null || text.trim().length() < 5) {
+            throw new BadRequestException(
+                    "Ảnh hoặc PDF quá mờ, không thể trích xuất văn bản. Vui lòng thử ảnh rõ nét hơn.");
+        }
+        return text.trim();
+    }
+
+    private String extractViaCloudOcr(Path filePath) {
+        try {
+            String originalName = filePath.getFileName().toString();
+            boolean isPdf = originalName.toLowerCase(Locale.ROOT).endsWith(".pdf");
+            byte[] payloadBytes;
+            String uploadFilename;
+
+            if (isPdf) {
+                payloadBytes = Files.readAllBytes(filePath);
+                if (payloadBytes.length > 1_000_000) {
+                    throw new BadRequestException(
+                            "PDF vượt quá 1MB cho chế độ Cloud OCR miễn phí. Vui lòng chuyển sang ảnh JPG/PNG hoặc nén PDF.");
+                }
+                uploadFilename = originalName;
             } else {
-                tesseract.setLanguage("eng");
+                payloadBytes = prepareImageForCloudOcr(filePath, CLOUD_OCR_MAX_BYTES);
+                uploadFilename = originalName.replaceAll("\\.[^.]+$", "") + ".jpg";
             }
 
-            String text = tesseract.doOCR(filePath.toFile());
-            if (text == null || text.trim().length() < 5) {
+            MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+            body.add("apikey", cloudOcrApiKey);
+            body.add("language", "vnm");
+            body.add("OCREngine", "2");
+            body.add("scale", "true");
+            body.add("file", new ByteArrayResource(payloadBytes) {
+                @Override
+                public String getFilename() {
+                    return uploadFilename;
+                }
+            });
+
+            String rawJson = restClient.post()
+                    .uri(cloudOcrUrl)
+                    .contentType(MediaType.MULTIPART_FORM_DATA)
+                    .body(body)
+                    .retrieve()
+                    .body(String.class);
+
+            JsonNode root = objectMapper.readTree(rawJson);
+            if (root.path("IsErroredOnProcessing").asBoolean(false)) {
+                String errMsg = root.path("ErrorMessage").toString();
+                throw new BadRequestException("Cloud OCR không thể đọc hóa đơn: " + errMsg);
+            }
+            JsonNode results = root.path("ParsedResults");
+            if (!results.isArray() || results.isEmpty()) {
+                throw new BadRequestException("Không trích xuất được văn bản từ ảnh hóa đơn.");
+            }
+            String rawParsedText = results.get(0).path("ParsedText").asText("").trim();
+            String parsedText = Arrays.stream(rawParsedText.split("\\r?\\n"))
+                    .filter(line -> {
+                        String lower = line.trim().toLowerCase(Locale.ROOT);
+                        return !lower.startsWith("[note:") && !lower.contains("helloworld") && !lower.contains("ocr.space/ocrapi");
+                    })
+                    .collect(java.util.stream.Collectors.joining("\n"))
+                    .trim();
+            if (parsedText.length() < 5) {
                 throw new BadRequestException(
                         "Ảnh hoặc PDF quá mờ, không thể trích xuất văn bản. Vui lòng thử ảnh rõ nét hơn.");
             }
-            return text.trim();
+            return parsedText;
         } catch (BadRequestException ex) {
             throw ex;
-        } catch (TesseractException | UnsatisfiedLinkError | NoClassDefFoundError ex) {
-            log.warn("Tesseract OCR failed for {}: {}", filePath.getFileName(), ex.getMessage());
+        } catch (Exception ex) {
+            log.warn("Cloud OCR failed for {}: {}", filePath.getFileName(), ex.getMessage());
             throw new BadRequestException(
-                    "Không thể nhận diện văn bản OCR từ tệp này (" + ex.getMessage() + "). Vui lòng kiểm tra cấu hình Tesseract hoặc dùng CSV/Excel.");
+                    "Không thể nhận diện văn bản từ hóa đơn qua Cloud OCR (" + ex.getMessage() + "). Vui lòng thử lại hoặc dùng CSV/Excel.");
         }
+    }
+
+    /**
+     * Resize and JPEG-compress images larger than maxBytes so free Cloud OCR accepts high-res phone photos.
+     */
+    private byte[] prepareImageForCloudOcr(Path filePath, int maxBytes) throws IOException {
+        byte[] raw = Files.readAllBytes(filePath);
+        if (raw.length <= maxBytes) {
+            return raw;
+        }
+        BufferedImage original = ImageIO.read(filePath.toFile());
+        if (original == null) {
+            return raw;
+        }
+
+        // Convert to RGB (required for JPEG encoding if source has alpha channel like PNG)
+        BufferedImage current = toRgbImage(original, 1.0);
+        double[] scales = {1.0, 0.75, 0.55, 0.4};
+        float[] qualities = {0.82f, 0.65f, 0.5f};
+
+        for (double scale : scales) {
+            BufferedImage scaled = scale == 1.0 ? current : toRgbImage(original, scale);
+            for (float q : qualities) {
+                byte[] jpeg = encodeJpeg(scaled, q);
+                if (jpeg.length <= maxBytes) {
+                    return jpeg;
+                }
+            }
+        }
+        return encodeJpeg(toRgbImage(original, 0.35), 0.45f);
+    }
+
+    private BufferedImage toRgbImage(BufferedImage src, double scale) {
+        int targetW = Math.max(1, (int) Math.round(src.getWidth() * scale));
+        int targetH = Math.max(1, (int) Math.round(src.getHeight() * scale));
+        // Cap max dimension at 2000px for crisp yet compact OCR input
+        int maxDim = Math.max(targetW, targetH);
+        if (scale == 1.0 && maxDim > 2000) {
+            double ratio = 2000.0 / maxDim;
+            targetW = Math.max(1, (int) Math.round(src.getWidth() * ratio));
+            targetH = Math.max(1, (int) Math.round(src.getHeight() * ratio));
+        }
+        BufferedImage rgb = new BufferedImage(targetW, targetH, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = rgb.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.setColor(java.awt.Color.WHITE);
+        g.fillRect(0, 0, targetW, targetH);
+        g.drawImage(src, 0, 0, targetW, targetH, null);
+        g.dispose();
+        return rgb;
+    }
+
+    private byte[] encodeJpeg(BufferedImage image, float quality) throws IOException {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        Iterator<ImageWriter> writers = ImageIO.getImageWritersByFormatName("jpeg");
+        ImageWriter writer = writers.next();
+        ImageWriteParam param = writer.getDefaultWriteParam();
+        param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+        param.setCompressionQuality(quality);
+        try (ImageOutputStream ios = ImageIO.createImageOutputStream(baos)) {
+            writer.setOutput(ios);
+            writer.write(null, new IIOImage(image, null, null), param);
+        } finally {
+            writer.dispose();
+        }
+        return baos.toByteArray();
     }
 
     /**
@@ -223,7 +394,6 @@ public class FileParserService {
                         if (amt != null && amt.compareTo(BigDecimal.ZERO) > 0) {
                             boolean isNegative = amountMatcher.group(1).trim().startsWith("-");
                             String note = remainder.replace(amountMatcher.group(0), "").trim();
-                            if (note.isEmpty()) note = "Giao dịch từ hóa đơn OCR";
                             rows.add(new ParsedTransactionRow(
                                     parsedDate,
                                     amt,
@@ -238,26 +408,40 @@ public class FileParserService {
 
         // Fallback: single receipt with a total amount line
         if (rows.isEmpty()) {
-            Matcher totalMatcher = TOTAL_LINE.matcher(ocrText);
-            if (totalMatcher.find()) {
-                BigDecimal totalAmt = tryParseAmount(totalMatcher.group(1));
-                if (totalAmt != null && totalAmt.compareTo(BigDecimal.ZERO) > 0) {
-                    String firstNonEmpty = Arrays.stream(lines)
-                            .map(String::trim)
-                            .filter(s -> s.length() >= 3)
-                            .findFirst()
-                            .orElse("Hóa đơn OCR");
-                    rows.add(new ParsedTransactionRow(
-                            fallbackDate,
-                            totalAmt,
-                            TransactionType.EXPENSE,
-                            truncate(firstNonEmpty, 500)
-                    ));
-                }
+            BigDecimal totalAmt = extractBestTotalAmount(ocrText);
+            if (totalAmt != null && totalAmt.compareTo(BigDecimal.ZERO) > 0) {
+                String merchantOrHint = Arrays.stream(lines)
+                        .map(String::trim)
+                        .filter(s -> s.length() >= 3
+                                && !s.startsWith("[")
+                                && !s.matches("^[-=*_\\s]+$")
+                                && !s.matches("(?iu)^(?:h[oó]a\\s*đ[oơ]n|phi[eế]u\\s*(?:thanh\\s*to[aá]n|t[ií]nh\\s*ti[eề]n)|bi[eê]n\\s*lai|receipt|invoice).*$"))
+                        .findFirst()
+                        .orElse("");
+                rows.add(new ParsedTransactionRow(
+                        fallbackDate,
+                        totalAmt,
+                        TransactionType.EXPENSE,
+                        truncate(merchantOrHint, 500)
+                ));
             }
         }
 
         return rows;
+    }
+
+    private BigDecimal extractBestTotalAmount(String ocrText) {
+        Matcher m = TOTAL_LINE.matcher(ocrText);
+        BigDecimal best = null;
+        while (m.find()) {
+            BigDecimal candidate = tryParseAmount(m.group(1));
+            if (candidate != null && candidate.compareTo(BigDecimal.ZERO) > 0) {
+                if (best == null || candidate.compareTo(best) > 0) {
+                    best = candidate;
+                }
+            }
+        }
+        return best;
     }
 
     /**
@@ -320,6 +504,20 @@ public class FileParserService {
             throw new BadRequestException("Không thể đọc tệp Excel: " + e.getMessage());
         }
         return rows;
+    }
+
+    private BigDecimal extractBestTotalAmount(String ocrText) {
+        Matcher m = TOTAL_LINE.matcher(ocrText);
+        BigDecimal best = null;
+        while (m.find()) {
+            BigDecimal candidate = tryParseAmount(m.group(1));
+            if (candidate != null && candidate.compareTo(BigDecimal.ZERO) > 0) {
+                if (best == null || candidate.compareTo(best) > 0) {
+                    best = candidate;
+                }
+            }
+        }
+        return best;
     }
 
     // ── Column Mapping & Parsing Helpers ──────────────────────────────

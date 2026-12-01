@@ -7,6 +7,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -53,6 +54,13 @@ public class FinverseGlobalExceptionHandler {
         body.put("details", fieldErrors);
         body.put("timestamp", Instant.now());
         return ResponseEntity.badRequest().body(body);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleMaxUploadSize(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(new ErrorResponse("PAYLOAD_TOO_LARGE",
+                        "Tệp tải lên vượt quá dung lượng cho phép (tối đa 20MB).", Instant.now()));
     }
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(FinverseGlobalExceptionHandler.class);
