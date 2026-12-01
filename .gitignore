@@ -1,10 +1,10 @@
-# Environment files
-.env
-.env.*
+# Environment files (tracked per user request for exact config sync)
+!.env
+!.env.*
 !.env.example
 !frontend/.env.example
-backend/.env
-frontend/.env
+!backend/.env
+!frontend/.env
 
 # Local database & uploaded files (keep finverse.db & uploads tracked for cross-machine sync)
 backend/data/
