@@ -6,6 +6,7 @@ import com.finverse.dto.webhook.CreateWebhookConfigRequest;
 import com.finverse.dto.webhook.WebhookConfigResponse;
 import com.finverse.security.FinverseUserPrincipal;
 import com.finverse.service.BankWebhookService;
+import com.finverse.service.GmailImapSyncService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,9 +21,11 @@ import java.util.Map;
 public class BankWebhookController {
 
     private final BankWebhookService webhookService;
+    private final GmailImapSyncService gmailImapSyncService;
 
-    public BankWebhookController(BankWebhookService webhookService) {
+    public BankWebhookController(BankWebhookService webhookService, GmailImapSyncService gmailImapSyncService) {
         this.webhookService = webhookService;
+        this.gmailImapSyncService = gmailImapSyncService;
     }
 
     /**
@@ -70,6 +73,20 @@ public class BankWebhookController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(webhookService.simulate(principal.getUserId(), id, payload));
+    }
+
+    @PostMapping("/configs/{id}/sync-now")
+    public ResponseEntity<Map<String, Object>> syncNow(
+            @AuthenticationPrincipal FinverseUserPrincipal principal,
+            @PathVariable Long id
+    ) {
+        int synced = gmailImapSyncService.syncNow(principal.getUserId(), id);
+        return ResponseEntity.ok(Map.of(
+                "syncedCount", synced,
+                "message", synced > 0
+                        ? "Đã quét và tạo " + synced + " giao dịch Nháp (DRAFT) từ Gmail!"
+                        : "Không có email biến động số dư mới nào chưa đọc."
+        ));
     }
 
     @DeleteMapping("/configs/{id}")

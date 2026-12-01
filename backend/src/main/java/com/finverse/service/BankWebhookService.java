@@ -79,6 +79,19 @@ public class BankWebhookService {
             cfg.setTargetWallet(w);
         }
 
+        if (req.provider() == BankWebhookConfig.WebhookProvider.GMAIL_IMAP) {
+            cfg.setImapHost(req.imapHost() != null && !req.imapHost().isBlank()
+                    ? req.imapHost().trim()
+                    : "imap.gmail.com");
+            cfg.setImapEmail(req.imapEmail() != null && !req.imapEmail().isBlank() ? req.imapEmail().trim() : null);
+            cfg.setImapAppPassword(req.imapAppPassword() != null && !req.imapAppPassword().isBlank()
+                    ? req.imapAppPassword().replaceAll("\\s+", "")
+                    : null);
+            cfg.setImapSenderFilter(req.imapSenderFilter() != null && !req.imapSenderFilter().isBlank()
+                    ? req.imapSenderFilter().trim()
+                    : null);
+        }
+
         return toResponse(configRepo.save(cfg));
     }
 
@@ -112,6 +125,19 @@ public class BankWebhookService {
     public TransactionResponse simulate(Long userId, Long configId, BankWebhookPayload payload) {
         BankWebhookConfig cfg = configRepo.findByUser_UserIdAndConfigId(userId, configId)
                 .orElseThrow(() -> new ResourceNotFoundException("Cấu hình webhook không tồn tại"));
+        return processPayload(cfg, payload);
+    }
+
+    /**
+     * Used by GmailImapSyncService to ingest a fetched email into DRAFT.
+     */
+    @Transactional
+    public TransactionResponse ingestFromEmail(BankWebhookConfig cfg, String subject, String sender, String bodyText) {
+        BankWebhookPayload payload = new BankWebhookPayload(
+                null, null, null, null, null, null,
+                null, null, null,
+                bodyText, subject, sender
+        );
         return processPayload(cfg, payload);
     }
 
@@ -281,6 +307,8 @@ public class BankWebhookService {
     }
 
     private WebhookConfigResponse toResponse(BankWebhookConfig c) {
+        boolean hasCreds = c.getImapEmail() != null && !c.getImapEmail().isBlank()
+                && c.getImapAppPassword() != null && !c.getImapAppPassword().isBlank();
         return new WebhookConfigResponse(
                 c.getConfigId(),
                 c.getProvider(),
@@ -292,6 +320,10 @@ public class BankWebhookService {
                 Boolean.TRUE.equals(c.getIsActive()),
                 c.getSyncedCount(),
                 c.getLastSyncedAt(),
+                c.getImapHost(),
+                c.getImapEmail(),
+                c.getImapSenderFilter(),
+                hasCreds,
                 c.getCreatedAt()
         );
     }

@@ -346,6 +346,10 @@ export interface WebhookConfig {
   isActive: boolean;
   syncedCount: number;
   lastSyncedAt: string | null;
+  imapHost?: string | null;
+  imapEmail?: string | null;
+  imapSenderFilter?: string | null;
+  hasImapCredentials?: boolean;
   createdAt: string;
 }
 

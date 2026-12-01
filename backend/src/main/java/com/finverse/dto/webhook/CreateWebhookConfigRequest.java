@@ -13,5 +13,13 @@ public record CreateWebhookConfigRequest(
         @Size(max = 100)
         String name,
 
-        Long targetWalletId
-) {}
+        Long targetWalletId,
+        String imapHost,
+        String imapEmail,
+        String imapAppPassword,
+        String imapSenderFilter
+) {
+    public CreateWebhookConfigRequest(WebhookProvider provider, String name, Long targetWalletId) {
+        this(provider, name, targetWalletId, null, null, null, null);
+    }
+}

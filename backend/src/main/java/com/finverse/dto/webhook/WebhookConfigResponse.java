@@ -14,5 +14,9 @@ public record WebhookConfigResponse(
         boolean isActive,
         long syncedCount,
         LocalDateTime lastSyncedAt,
+        String imapHost,
+        String imapEmail,
+        String imapSenderFilter,
+        boolean hasImapCredentials,
         LocalDateTime createdAt
 ) {}

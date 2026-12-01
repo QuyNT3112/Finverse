@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Webhook, Plus, Copy, Play, Power, Trash2 } from 'lucide-react';
+import { Webhook, Plus, Copy, Play, Power, Trash2, Mail, RefreshCw } from 'lucide-react';
 import FinverseLayout from '../../components/finverse/FinverseLayout';
 import api from '../../services/finverseApi';
 import type { Wallet, WalletSummary, WebhookConfig, WebhookProvider } from '../../types/finverse';
@@ -13,9 +13,13 @@ export default function WebhooksPage() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  const [provider, setProvider] = useState<WebhookProvider>('SEPAY');
+  const [provider, setProvider] = useState<WebhookProvider>('GMAIL_IMAP');
   const [name, setName] = useState('');
   const [targetWalletId, setTargetWalletId] = useState('');
+  const [imapEmail, setImapEmail] = useState('');
+  const [imapAppPassword, setImapAppPassword] = useState('');
+  const [imapSenderFilter, setImapSenderFilter] = useState('');
+  const [syncingId, setSyncingId] = useState<number | null>(null);
 
   const [rawText, setRawText] = useState('TK 1029384 -150,000 VND luc 01/12/2026 ND: GrabBike di lam');
 
@@ -45,9 +49,15 @@ export default function WebhooksPage() {
         provider,
         name,
         targetWalletId: targetWalletId ? Number(targetWalletId) : null,
+        imapEmail: provider === 'GMAIL_IMAP' && imapEmail ? imapEmail : null,
+        imapAppPassword: provider === 'GMAIL_IMAP' && imapAppPassword ? imapAppPassword : null,
+        imapSenderFilter: provider === 'GMAIL_IMAP' && imapSenderFilter ? imapSenderFilter : null,
       });
       setName('');
       setTargetWalletId('');
+      setImapEmail('');
+      setImapAppPassword('');
+      setImapSenderFilter('');
       setShowCreate(false);
       load();
     } catch (err: unknown) {
@@ -64,6 +74,21 @@ export default function WebhooksPage() {
     if (!confirm('Xóa kết nối webhook này?')) return;
     await api.delete(`/webhooks/configs/${id}`);
     load();
+  };
+
+  const handleSyncNow = async (id: number) => {
+    setSyncingId(id);
+    setError('');
+    setMessage('');
+    try {
+      const res = await api.post<{ message: string }>(`/webhooks/configs/${id}/sync-now`);
+      setMessage(res.data.message);
+      load();
+    } catch (err: unknown) {
+      setError((err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Lỗi quét Gmail IMAP');
+    } finally {
+      setSyncingId(null);
+    }
   };
 
   const handleSimulate = async (e: React.FormEvent) => {
@@ -144,6 +169,16 @@ export default function WebhooksPage() {
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
+                    {c.provider === 'GMAIL_IMAP' && c.hasImapCredentials && (
+                      <button
+                        disabled={syncingId === c.configId}
+                        onClick={() => handleSyncNow(c.configId)}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-medium flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <RefreshCw size={13} className={syncingId === c.configId ? 'animate-spin' : ''} />
+                        {syncingId === c.configId ? 'Đang quét...' : 'Quét Email ngay'}
+                      </button>
+                    )}
                     <button
                       onClick={() => setSimTarget(c)}
                       className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-medium flex items-center gap-1"
@@ -177,6 +212,11 @@ export default function WebhooksPage() {
                 </div>
 
                 <div className="flex flex-wrap gap-4 text-xs text-slate-500">
+                  {c.hasImapCredentials && c.imapEmail && (
+                    <span className="flex items-center gap-1 text-indigo-600 font-medium">
+                      <Mail size={12} /> {c.imapEmail} (tự quét mỗi 60s)
+                    </span>
+                  )}
                   <span>Ví đích: {c.targetWalletName || 'Chưa gắn'}</span>
                   <span>Đã đồng bộ: {c.syncedCount} giao dịch</span>
                   {c.lastSyncedAt && <span>Lần cuối: {c.lastSyncedAt.replace('T', ' ').slice(0, 19)}</span>}
@@ -197,12 +237,48 @@ export default function WebhooksPage() {
                   onChange={(e) => setProvider(e.target.value as WebhookProvider)}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
                 >
+                  <option value="GMAIL_IMAP">Gmail IMAP (Đọc trực tiếp hộp thư)</option>
                   <option value="SEPAY">SePay Webhook</option>
                   <option value="CASSO">Casso Webhook</option>
-                  <option value="GMAIL_IMAP">Gmail / Apps Script Forwarder</option>
                   <option value="CUSTOM">Custom Webhook</option>
                 </select>
               </div>
+              {provider === 'GMAIL_IMAP' && (
+                <div className="p-3 bg-indigo-50/70 rounded-xl border border-indigo-200 space-y-2.5">
+                  <p className="text-[11px] text-indigo-800">
+                    Nhập Gmail & <strong>Mật khẩu ứng dụng (App Password 16 ký tự)</strong> trong Google Account → Bảo mật → Xác minh 2 bước. Backend sẽ tự động quét email chưa đọc mỗi 60 giây.
+                  </p>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Địa chỉ Gmail</label>
+                    <input
+                      type="email"
+                      value={imapEmail}
+                      onChange={(e) => setImapEmail(e.target.value)}
+                      placeholder="tenban@gmail.com"
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">App Password (16 ký tự)</label>
+                    <input
+                      type="password"
+                      value={imapAppPassword}
+                      onChange={(e) => setImapAppPassword(e.target.value)}
+                      placeholder="xxxx xxxx xxxx xxxx"
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Lọc người gửi / từ khóa (tùy chọn)</label>
+                    <input
+                      value={imapSenderFilter}
+                      onChange={(e) => setImapSenderFilter(e.target.value)}
+                      placeholder="Mặc định: vietcombank, techcombank, vpbank, biến động..."
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white"
+                    />
+                  </div>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">Tên kết nối</label>
                 <input

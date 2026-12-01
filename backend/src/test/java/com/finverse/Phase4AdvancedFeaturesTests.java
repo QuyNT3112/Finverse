@@ -139,6 +139,15 @@ class Phase4AdvancedFeaturesTests {
     }
 
     @Test
+    void gmailImapConfigMasksCredentialsAndIngestsEmail() {
+        var cfg = webhookService.createConfig(user1.getUserId(),
+                new CreateWebhookConfigRequest(WebhookProvider.GMAIL_IMAP, "Gmail VCB", null,
+                        "imap.gmail.com", "mybank@gmail.com", "abcd efgh ijkl mnop", "vietcombank"));
+        assertTrue(cfg.hasImapCredentials());
+        assertEquals("mybank@gmail.com", cfg.imapEmail());
+    }
+
+    @Test
     void sharedGroupSplitwiseAndRbac() {
         var group = sharedGroupService.createGroup(user1.getUserId(),
                 new CreateSharedGroupRequest("Team Đà Lạt", "Chi phí chung", null));

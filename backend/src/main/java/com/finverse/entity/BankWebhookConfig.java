@@ -48,6 +48,18 @@ public class BankWebhookConfig {
     @Column(name = "last_synced_at")
     private LocalDateTime lastSyncedAt;
 
+    @Column(name = "imap_host", length = 100)
+    private String imapHost = "imap.gmail.com";
+
+    @Column(name = "imap_email", length = 150)
+    private String imapEmail;
+
+    @Column(name = "imap_app_password", length = 255)
+    private String imapAppPassword;
+
+    @Column(name = "imap_sender_filter", length = 250)
+    private String imapSenderFilter;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -86,6 +98,18 @@ public class BankWebhookConfig {
 
     public LocalDateTime getLastSyncedAt() { return lastSyncedAt; }
     public void setLastSyncedAt(LocalDateTime lastSyncedAt) { this.lastSyncedAt = lastSyncedAt; }
+
+    public String getImapHost() { return imapHost; }
+    public void setImapHost(String imapHost) { this.imapHost = imapHost; }
+
+    public String getImapEmail() { return imapEmail; }
+    public void setImapEmail(String imapEmail) { this.imapEmail = imapEmail; }
+
+    public String getImapAppPassword() { return imapAppPassword; }
+    public void setImapAppPassword(String imapAppPassword) { this.imapAppPassword = imapAppPassword; }
+
+    public String getImapSenderFilter() { return imapSenderFilter; }
+    public void setImapSenderFilter(String imapSenderFilter) { this.imapSenderFilter = imapSenderFilter; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
 
