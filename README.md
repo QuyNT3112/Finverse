@@ -22,7 +22,7 @@
 ### A. Nền tảng, Bảo mật & Dữ liệu mẫu
 - **Đăng ký & Đăng nhập JWT (`BCrypt`)**: Cô lập dữ liệu tuyệt đối theo `user_id` trên mọi API.
 - **Tự động khởi tạo dữ liệu mặc định**: Tự tạo bộ 14 danh mục Thu/Chi (`DefaultCategorySeeder`) và 3 ví mặc định (`DefaultWalletSeeder`) khi đăng ký mới.
-- **Tài khoản Demo & Dữ liệu mẫu**: Tự động seed `demo@finverse.vn` / `Demo@12345` (`DemoDataSeeder`), kèm [sample_transactions.csv](sample_transactions.csv) (20 giao dịch chuẩn) và [test_saoke_khong_chuan.csv](test_saoke_khong_chuan.csv) (sao kê ngân hàng không chuẩn).
+- **Tài khoản Demo & Dữ liệu mẫu**: Tự động seed `demo@finverse.vn` / `Demo@12345` và tài khoản thành viên nhóm `partner@finverse.vn` / `Demo@12345` (`DemoDataSeeder`) với đầy đủ dữ liệu mẫu (giao dịch, thẻ tín dụng, nợ/cho vay, đầu tư, thẻ sự kiện, webhook ngân hàng, nhóm chia tiền), kèm [sample_transactions.csv](sample_transactions.csv) (20 giao dịch chuẩn) và [test_saoke_khong_chuan.csv](test_saoke_khong_chuan.csv) (sao kê ngân hàng không chuẩn).
 - **Lưu trữ bền vững**: Toàn bộ giao dịch, ví, ngân sách, mục tiêu tiết kiệm, đợt import và lịch sử chat/cảnh báo AI được lưu trong cơ sở dữ liệu (`finverse.db` / PostgreSQL).
 
 ### B. Chức năng lớn 1: Tổng quan Tài chính (Dashboard — `/dashboard`)
@@ -61,10 +61,34 @@
 - **Chat-to-Transaction (Nhập nhanh bằng câu nói)**: Nhập câu tự nhiên như *"Sáng ăn phở 50k, trưa đổ xăng 80k"* → AI tách thành các giao dịch `DRAFT` để bấm **Xác nhận lưu** ngay trên khung chat.
 - **Mô phỏng What-if & Câu hỏi gợi ý nhanh** + **Lưu & khôi phục toàn bộ lịch sử hội thoại** từ `ai_logs_alerts` khi tải lại trang.
 
-### F. Chức năng lớn 5: Quản lý Đa Ví & Nguồn tiền (`/wallets`)
+### F. Chức năng lớn 5: Quản lý Đa Ví, Thẻ tín dụng & Nguồn tiền (`/wallets`)
 - **Quản lý nhiều nguồn tiền**: Hỗ trợ Tiền mặt (`CASH`), Tài khoản ngân hàng (`BANK`), Ví điện tử (`EWALLET`), Thẻ tín dụng (`CREDIT_CARD`).
+- **Quản lý Thẻ tín dụng chuyên sâu**: Cấu hình **Hạn mức tín dụng**, **Ngày sao kê**, **Ngày đến hạn thanh toán**; tự động tính tỷ lệ sử dụng hạn mức (`Credit Utilization %`) và cảnh báo khi vượt ngưỡng `30%`.
 - **Tổng tài sản ròng (Net Worth)** và tự động đồng bộ số dư ví khi tạo/sửa/xóa/xác nhận giao dịch `CONFIRMED`.
 - **Chuyển khoản nội bộ (`TRANSFER`)**: Chuyển tiền giữa các ví (rút ATM, nạp MoMo, thanh toán thẻ) mà **không làm sai lệch Tổng Thu / Tổng Chi** trên Dashboard.
+
+### G. Chức năng lớn 6: Quản lý Nợ & Cho vay (`/debts`)
+- **Phải trả (`DEBT`) & Cho vay (`LOAN`)**: Theo dõi đối tác, số tiền gốc, dư nợ còn lại, tiến độ trả nợ và ví liên kết.
+- **Lãi suất & Lịch trả góp**: Tự động tính số tiền trả góp hằng tháng theo lãi suất năm và số kỳ trả góp.
+- **Thanh toán & Nhắc nhở đến hạn tự động**: Ghi nhận trả nợ/thu hồi nợ (tùy chọn tự động tạo giao dịch `CONFIRMED`); scheduler (`@Scheduled`) hằng ngày kiểm tra các khoản sắp đến hạn/quá hạn để ghi log `ALERT`.
+
+### H. Chức năng lớn 7: Danh mục Đầu tư & Tài sản (`/investments`)
+- **Phân loại tài sản**: Hỗ trợ Vàng (`GOLD`), Chứng khoán (`STOCK`), Tiết kiệm kỳ hạn (`TERM_DEPOSIT`), Crypto (`CRYPTO`), Bất động sản (`REAL_ESTATE`).
+- **Tách biệt Net Worth**: Phân tách rõ **Tiền mặt thanh khoản**, **Danh mục đầu tư** và **Công nợ ròng** trong **Tổng Tài sản Ròng Toàn diện**.
+- **Tính PnL & Lãi suất kép**: Tự động tính lãi/lỗ tạm tính (`unrealizedPnl`, `pnlPercent`) và dự kiến giá trị đáo hạn theo lãi suất kép cho sổ tiết kiệm kỳ hạn.
+
+### I. Chức năng lớn 8: Thẻ (Tags) & Chiến dịch / Sự kiện (`/tags`)
+- **Gom chi phí xuyên suốt**: Gắn nhiều thẻ (như `#DuLichDaLat`, `#Tet2026`, `#HoanTien`) vào giao dịch, lọc danh sách giao dịch theo thẻ.
+- **Theo dõi ngân sách sự kiện**: Thống kê Tổng Thu / Tổng Chi / Số giao dịch và tiến độ ngân sách riêng cho từng chiến dịch qua nhiều danh mục và nhiều tháng.
+
+### J. Chức năng lớn 9: Ví chung & Chia tiền Nhóm Splitwise + RBAC (`/shared-groups`)
+- **Mời thành viên & Phân quyền RBAC**: Mời qua email với 3 vai trò `OWNER` (toàn quyền), `EDITOR` (thêm & tất toán chi tiêu), `VIEWER` (chỉ xem).
+- **Chia hóa đơn linh hoạt**: Hỗ trợ chia đều (`EQUAL`), theo phần trăm (`PERCENTAGE`) hoặc số tiền cụ thể (`EXACT`).
+- **Tối ưu hóa tất toán (Splitwise-style)**: Tự động tính toán số dư ròng từng thành viên và gợi ý danh sách chuyển khoản ít lượt nhất để tất toán sòng phẳng.
+
+### K. Chức năng lớn 10: Đồng bộ Biến động số dư qua Webhook / Email (`/webhooks`)
+- **Webhook thời gian thực**: Cung cấp endpoint `POST /api/finverse/webhooks/ingest/{secret}` tương thích **SePay**, **Casso** và **Gmail / Apps Script Forwarder**.
+- **Tự động bóc tách vào `DRAFT`**: Tự nhận diện số tiền, loại Thu/Chi, khớp danh mục, kiểm tra trùng lặp và đẩy vào danh sách `DRAFT` chờ người dùng duyệt, kèm công cụ **Test / Mô phỏng** ngay trên giao diện.
 
 ---
 
@@ -81,7 +105,7 @@ cd frontend
 npm install
 npm run dev
 ```
-Truy cập: `http://localhost:5173` — Tài khoản demo: `demo@finverse.vn` / `Demo@12345`.
+Truy cập: `http://localhost:5173` — Tài khoản demo: `demo@finverse.vn` / `Demo@12345` (và tài khoản thành viên nhóm test: `partner@finverse.vn` / `Demo@12345`).
 
 ### Chạy bằng Docker Compose (PostgreSQL 16 + Nginx)
 ```bash
