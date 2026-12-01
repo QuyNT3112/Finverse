@@ -11,5 +11,11 @@ public record WalletResponse(
         BigDecimal balance,
         String icon,
         boolean isDefault,
+        BigDecimal creditLimit,
+        Integer statementDay,
+        Integer dueDay,
+        BigDecimal creditUsed,
+        double utilizationPercent,
+        boolean creditAlert,
         LocalDateTime createdAt
 ) {}

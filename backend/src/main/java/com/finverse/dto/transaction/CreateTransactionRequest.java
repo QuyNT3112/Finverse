@@ -5,6 +5,7 @@ import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 public record CreateTransactionRequest(
     @NotNull(message = "Ngày giao dịch không được để trống")
@@ -22,9 +23,15 @@ public record CreateTransactionRequest(
 
     Long categoryId,
 
-    Long walletId
+    Long walletId,
+
+    List<Long> tagIds
 ) {
     public CreateTransactionRequest(LocalDate txDate, BigDecimal amount, TransactionType type, String note, Long categoryId) {
-        this(txDate, amount, type, note, categoryId, null);
+        this(txDate, amount, type, note, categoryId, null, null);
+    }
+
+    public CreateTransactionRequest(LocalDate txDate, BigDecimal amount, TransactionType type, String note, Long categoryId, Long walletId) {
+        this(txDate, amount, type, note, categoryId, walletId, null);
     }
 }

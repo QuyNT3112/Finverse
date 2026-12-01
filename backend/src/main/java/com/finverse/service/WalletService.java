@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -77,6 +78,11 @@ public class WalletService {
         w.setBalance(req.initialBalance() != null ? req.initialBalance() : BigDecimal.ZERO);
         w.setIcon(req.icon() != null && !req.icon().isBlank() ? req.icon().trim() : defaultIcon(req.walletType()));
         w.setIsDefault(isDef);
+        if (req.walletType() == Wallet.WalletType.CREDIT_CARD) {
+            w.setCreditLimit(req.creditLimit());
+            w.setStatementDay(req.statementDay());
+            w.setDueDay(req.dueDay());
+        }
 
         return toResponse(walletRepo.save(w));
     }
@@ -103,6 +109,15 @@ public class WalletService {
             w.setIsDefault(true);
         } else if (Boolean.FALSE.equals(req.isDefault())) {
             w.setIsDefault(false);
+        }
+        if (req.creditLimit() != null) {
+            w.setCreditLimit(req.creditLimit());
+        }
+        if (req.statementDay() != null) {
+            w.setStatementDay(req.statementDay());
+        }
+        if (req.dueDay() != null) {
+            w.setDueDay(req.dueDay());
         }
 
         return toResponse(walletRepo.save(w));
@@ -158,7 +173,8 @@ public class WalletService {
                 saved.getIsDuplicateWarning(),
                 null, null, null, null,
                 from.getWalletId(), from.getName(), from.getIcon(),
-                to.getWalletId(), to.getName()
+                to.getWalletId(), to.getName(),
+                List.of()
         );
     }
 
@@ -208,6 +224,23 @@ public class WalletService {
     }
 
     private WalletResponse toResponse(Wallet w) {
+        BigDecimal creditUsed = BigDecimal.ZERO;
+        double utilizationPercent = 0.0;
+        boolean creditAlert = false;
+
+        if (w.getWalletType() == Wallet.WalletType.CREDIT_CARD) {
+            if (w.getBalance() != null && w.getBalance().compareTo(BigDecimal.ZERO) < 0) {
+                creditUsed = w.getBalance().abs();
+            }
+            if (w.getCreditLimit() != null && w.getCreditLimit().compareTo(BigDecimal.ZERO) > 0) {
+                utilizationPercent = creditUsed
+                        .multiply(BigDecimal.valueOf(100))
+                        .divide(w.getCreditLimit(), 1, RoundingMode.HALF_UP)
+                        .doubleValue();
+                creditAlert = utilizationPercent >= 30.0;
+            }
+        }
+
         return new WalletResponse(
                 w.getWalletId(),
                 w.getName(),
@@ -215,6 +248,12 @@ public class WalletService {
                 w.getBalance(),
                 w.getIcon(),
                 Boolean.TRUE.equals(w.getIsDefault()),
+                w.getCreditLimit(),
+                w.getStatementDay(),
+                w.getDueDay(),
+                creditUsed,
+                utilizationPercent,
+                creditAlert,
                 w.getCreatedAt()
         );
     }

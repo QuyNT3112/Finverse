@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 public record UpdateTransactionRequest(
     LocalDate txDate,
@@ -20,9 +21,15 @@ public record UpdateTransactionRequest(
 
     Long categoryId,
 
-    Long walletId
+    Long walletId,
+
+    List<Long> tagIds
 ) {
     public UpdateTransactionRequest(LocalDate txDate, BigDecimal amount, TransactionType type, String note, Long categoryId) {
-        this(txDate, amount, type, note, categoryId, null);
+        this(txDate, amount, type, note, categoryId, null, null);
+    }
+
+    public UpdateTransactionRequest(LocalDate txDate, BigDecimal amount, TransactionType type, String note, Long categoryId, Long walletId) {
+        this(txDate, amount, type, note, categoryId, walletId, null);
     }
 }

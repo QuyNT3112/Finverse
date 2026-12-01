@@ -36,6 +36,7 @@ public class TransactionController {
             @RequestParam(required = false) TransactionStatus status,
             @RequestParam(required = false) TransactionType type,
             @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) Long tagId,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
@@ -43,7 +44,7 @@ public class TransactionController {
             @RequestParam(defaultValue = "20") int size
     ) {
         return ResponseEntity.ok(transactionService.list(
-                principal.getUserId(), status, type, categoryId, keyword, from, to, page, size));
+                principal.getUserId(), status, type, categoryId, tagId, keyword, from, to, page, size));
     }
 
     /**

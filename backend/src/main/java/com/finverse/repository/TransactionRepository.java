@@ -20,11 +20,13 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     // ── Paginated filtered query for the transaction list screen ──────
     @Query("""
-        SELECT t FROM Transaction t
+        SELECT DISTINCT t FROM Transaction t
+        LEFT JOIN t.tags tg
         WHERE t.user.userId = :userId
           AND (:status IS NULL OR t.status = :status)
           AND (:type IS NULL OR t.type = :type)
           AND (:categoryId IS NULL OR t.category.categoryId = :categoryId)
+          AND (:tagId IS NULL OR tg.tagId = :tagId)
           AND (:keyword IS NULL OR LOWER(t.note) LIKE LOWER(CONCAT('%', :keyword, '%')))
           AND (:from IS NULL OR t.txDate >= :from)
           AND (:to IS NULL OR t.txDate <= :to)
@@ -35,11 +37,14 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
         @Param("status") TransactionStatus status,
         @Param("type") TransactionType type,
         @Param("categoryId") Long categoryId,
+        @Param("tagId") Long tagId,
         @Param("keyword") String keyword,
         @Param("from") LocalDate from,
         @Param("to") LocalDate to,
         Pageable pageable
     );
+
+    List<Transaction> findByUser_UserIdAndStatusAndTags_TagId(Long userId, TransactionStatus status, Long tagId);
 
     // ── Deterministic aggregation queries (CONFIRMED only) ────────────
 

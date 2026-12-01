@@ -8,6 +8,11 @@ import TransactionsPage from './pages/finverse/TransactionsPage';
 import BudgetsPage from './pages/finverse/BudgetsPage';
 import AiAssistantPage from './pages/finverse/AiAssistantPage';
 import WalletsPage from './pages/finverse/WalletsPage';
+import DebtsPage from './pages/finverse/DebtsPage';
+import InvestmentsPage from './pages/finverse/InvestmentsPage';
+import TagsPage from './pages/finverse/TagsPage';
+import SharedGroupsPage from './pages/finverse/SharedGroupsPage';
+import WebhooksPage from './pages/finverse/WebhooksPage';
 
 export default function FinverseApp() {
   return (
@@ -24,6 +29,11 @@ export default function FinverseApp() {
             <Route path="/transactions" element={<TransactionsPage />} />
             <Route path="/budgets" element={<BudgetsPage />} />
             <Route path="/wallets" element={<WalletsPage />} />
+            <Route path="/debts" element={<DebtsPage />} />
+            <Route path="/investments" element={<InvestmentsPage />} />
+            <Route path="/tags" element={<TagsPage />} />
+            <Route path="/shared-groups" element={<SharedGroupsPage />} />
+            <Route path="/webhooks" element={<WebhooksPage />} />
             <Route path="/ai-assistant" element={<AiAssistantPage />} />
           </Route>
 

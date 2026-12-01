@@ -27,6 +27,7 @@ import type {
   WalletSummary,
   RecurringRule,
   TransactionType,
+  TagItem,
 } from '../../types/finverse';
 import FinverseLayout from '../../components/finverse/FinverseLayout';
 import DraftReviewModal from '../../components/finverse/DraftReviewModal';
@@ -64,9 +65,11 @@ export default function TransactionsPage() {
     type: '',
     status: 'CONFIRMED',
     categoryId: '',
+    tagId: '',
     from: '',
     to: '',
   });
+  const [tags, setTags] = useState<TagItem[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [editTx, setEditTx] = useState<Transaction | null>(null);
   const [form, setForm] = useState<CreateTransactionPayload>(emptyForm);
@@ -143,6 +146,7 @@ export default function TransactionsPage() {
       if (filters.type) params.type = filters.type;
       if (filters.status) params.status = filters.status;
       if (filters.categoryId) params.categoryId = filters.categoryId;
+      if (filters.tagId) params.tagId = filters.tagId;
       if (filters.from) params.from = filters.from;
       if (filters.to) params.to = filters.to;
       const { data } = await api.get<PageResponse<Transaction>>('/transactions', { params });
@@ -161,6 +165,7 @@ export default function TransactionsPage() {
 
   useEffect(() => {
     api.get<Category[]>('/categories').then(({ data }) => setCategories(data));
+    api.get<TagItem[]>('/tags').then(({ data }) => setTags(data)).catch(() => {});
     fetchPendingBatches();
     fetchWallets();
     fetchRecurring();
@@ -297,6 +302,8 @@ export default function TransactionsPage() {
       type: tx.type,
       note: tx.note || '',
       categoryId: tx.categoryId ?? undefined,
+      walletId: tx.walletId ?? undefined,
+      tagIds: tx.tags ? tx.tags.map(t => t.tagId) : [],
     });
     setShowModal(true);
   };
@@ -531,6 +538,21 @@ export default function TransactionsPage() {
               ))}
             </select>
           </div>
+          {tags.length > 0 && (
+            <div>
+              <label className="text-xs text-gray-500 mb-1 block">Thẻ / Chiến dịch</label>
+              <select
+                className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                value={filters.tagId}
+                onChange={e => setFilters(f => ({ ...f, tagId: e.target.value }))}
+              >
+                <option value="">Tất cả</option>
+                {tags.map(t => (
+                  <option key={t.tagId} value={t.tagId}>{t.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label className="text-xs text-gray-500 mb-1 block">Từ ngày</label>
             <input
@@ -578,6 +600,19 @@ export default function TransactionsPage() {
                     <td className="px-4 py-3 text-gray-500 whitespace-nowrap">{tx.txDate}</td>
                     <td className="px-4 py-3 text-gray-800">
                       {tx.note || '—'}
+                      {tx.tags && tx.tags.length > 0 && (
+                        <span className="ml-2 inline-flex flex-wrap gap-1">
+                          {tx.tags.map(tg => (
+                            <span
+                              key={tg.tagId}
+                              className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full text-white"
+                              style={{ backgroundColor: tg.color || '#6366f1' }}
+                            >
+                              {tg.name}
+                            </span>
+                          ))}
+                        </span>
+                      )}
                       {tx.isDuplicateWarning && (
                         <span className="ml-2 text-xs bg-yellow-100 text-yellow-700 px-1.5 py-0.5 rounded">
                           Trùng lặp
@@ -734,6 +769,35 @@ export default function TransactionsPage() {
                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
+              {tags.length > 0 && (
+                <div>
+                  <label className="text-xs text-gray-600 mb-1 block">Thẻ / Chiến dịch</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {tags.map(tg => {
+                      const active = (form.tagIds || []).includes(tg.tagId);
+                      return (
+                        <button
+                          type="button"
+                          key={tg.tagId}
+                          onClick={() => {
+                            const curr = form.tagIds || [];
+                            setForm(f => ({
+                              ...f,
+                              tagIds: active ? curr.filter(id => id !== tg.tagId) : [...curr, tg.tagId],
+                            }));
+                          }}
+                          className={`text-xs px-2.5 py-1 rounded-full border transition ${
+                            active ? 'text-white border-transparent' : 'bg-white text-gray-600 border-gray-300'
+                          }`}
+                          style={active ? { backgroundColor: tg.color || '#6366f1' } : undefined}
+                        >
+                          {tg.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"

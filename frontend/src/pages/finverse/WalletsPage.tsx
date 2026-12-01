@@ -25,6 +25,9 @@ export default function WalletsPage() {
   const [walletType, setWalletType] = useState<WalletType>('BANK');
   const [initialBalance, setInitialBalance] = useState('0');
   const [icon, setIcon] = useState('🏦');
+  const [creditLimit, setCreditLimit] = useState('');
+  const [statementDay, setStatementDay] = useState('');
+  const [dueDay, setDueDay] = useState('');
 
   const [fromWalletId, setFromWalletId] = useState('');
   const [toWalletId, setToWalletId] = useState('');
@@ -59,9 +62,15 @@ export default function WalletsPage() {
         walletType,
         initialBalance: Number(initialBalance || 0),
         icon,
+        creditLimit: walletType === 'CREDIT_CARD' && creditLimit ? Number(creditLimit) : undefined,
+        statementDay: walletType === 'CREDIT_CARD' && statementDay ? Number(statementDay) : undefined,
+        dueDay: walletType === 'CREDIT_CARD' && dueDay ? Number(dueDay) : undefined,
       });
       setName('');
       setInitialBalance('0');
+      setCreditLimit('');
+      setStatementDay('');
+      setDueDay('');
       setShowCreate(false);
       load();
     } catch (err: unknown) {
@@ -163,6 +172,39 @@ export default function WalletsPage() {
                     {formatVnd(w.balance)}
                   </span>
                 </div>
+                {w.walletType === 'CREDIT_CARD' && w.creditLimit != null && w.creditLimit > 0 && (
+                  <div className="mt-3 pt-2 border-t border-slate-100 space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <span className="text-slate-500">
+                        Hạn mức: {formatVnd(w.creditLimit)}
+                      </span>
+                      <span className={`font-semibold ${w.creditAlert ? 'text-rose-600' : 'text-emerald-600'}`}>
+                        Sử dụng: {w.utilizationPercent ?? 0}%
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                      <div
+                        className={`h-1.5 rounded-full ${
+                          (w.utilizationPercent ?? 0) >= 70
+                            ? 'bg-rose-500'
+                            : (w.utilizationPercent ?? 0) >= 30
+                            ? 'bg-amber-500'
+                            : 'bg-emerald-500'
+                        }`}
+                        style={{ width: `${Math.min(100, w.utilizationPercent ?? 0)}%` }}
+                      />
+                    </div>
+                    <div className="flex justify-between text-[11px] text-slate-400">
+                      <span>Sao kê: ngày {w.statementDay ?? '-'}</span>
+                      <span>Đến hạn: ngày {w.dueDay ?? '-'}</span>
+                    </div>
+                    {w.creditAlert && (
+                      <p className="text-[11px] text-rose-600 font-medium">
+                        Cảnh báo: Tỷ lệ sử dụng hạn mức vượt 30%!
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -215,6 +257,46 @@ export default function WalletsPage() {
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
                 />
               </div>
+              {walletType === 'CREDIT_CARD' && (
+                <div className="space-y-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Hạn mức tín dụng (VNĐ)</label>
+                    <input
+                      type="number"
+                      value={creditLimit}
+                      onChange={(e) => setCreditLimit(e.target.value)}
+                      placeholder="VD: 50000000"
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Ngày sao kê (1-28)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={28}
+                        value={statementDay}
+                        onChange={(e) => setStatementDay(e.target.value)}
+                        placeholder="15"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Ngày đến hạn (1-28)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={28}
+                        value={dueDay}
+                        onChange={(e) => setDueDay(e.target.value)}
+                        placeholder="5"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2 text-sm text-slate-600">
                   Hủy

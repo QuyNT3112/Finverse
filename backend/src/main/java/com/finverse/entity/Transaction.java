@@ -3,7 +3,9 @@ package com.finverse.entity;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Transaction entity.
@@ -65,6 +67,14 @@ public class Transaction {
 
     @Column(name = "is_duplicate_warning", nullable = false)
     private Boolean isDuplicateWarning = false;
+
+    @ManyToMany(fetch = FetchType.EAGER)
+    @JoinTable(
+        name = "transaction_tags",
+        joinColumns = @JoinColumn(name = "tx_id"),
+        inverseJoinColumns = @JoinColumn(name = "tag_id")
+    )
+    private Set<Tag> tags = new HashSet<>();
 
     public Transaction() {}
 
@@ -140,6 +150,9 @@ public class Transaction {
 
     public Wallet getTargetWallet() { return targetWallet; }
     public void setTargetWallet(Wallet targetWallet) { this.targetWallet = targetWallet; }
+
+    public Set<Tag> getTags() { return tags; }
+    public void setTags(Set<Tag> tags) { this.tags = tags != null ? tags : new HashSet<>(); }
 
     @Override
     public boolean equals(Object o) {

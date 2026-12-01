@@ -61,6 +61,7 @@ public class FinverseSecurityConfig {
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/finverse/auth/register", "/api/finverse/auth/login").permitAll()
                 .requestMatchers("/api/finverse/files/template").permitAll()
+                .requestMatchers("/api/finverse/webhooks/ingest/**").permitAll()
                 .anyRequest().authenticated()
             )
             .exceptionHandling(ex -> ex

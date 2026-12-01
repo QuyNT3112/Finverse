@@ -46,6 +46,13 @@ export interface Transaction {
   walletIcon: string | null;
   targetWalletId: number | null;
   targetWalletName: string | null;
+  tags?: TagRef[];
+}
+
+export interface TagRef {
+  tagId: number;
+  name: string;
+  color: string;
 }
 
 export interface PageResponse<T> {
@@ -63,6 +70,7 @@ export interface CreateTransactionPayload {
   note: string;
   categoryId?: number | null;
   walletId?: number | null;
+  tagIds?: number[];
 }
 
 export interface AiLogAlert {
@@ -174,6 +182,12 @@ export interface Wallet {
   balance: number;
   icon: string;
   isDefault: boolean;
+  creditLimit?: number | null;
+  statementDay?: number | null;
+  dueDay?: number | null;
+  creditUsed?: number;
+  utilizationPercent?: number;
+  creditAlert?: boolean;
   createdAt: string;
 }
 
@@ -233,5 +247,164 @@ export interface AiChatResponse {
   answer: string;
   dataAvailable: boolean;
   usedGemini: boolean;
+  createdAt: string;
+}
+
+// ── Debt / Loan ──────────────────────────────────────────────────────
+export type DebtType = 'DEBT' | 'LOAN';
+export type DebtStatus = 'ACTIVE' | 'PAID';
+
+export interface DebtLoan {
+  debtId: number;
+  type: DebtType;
+  counterpartyName: string;
+  principalAmount: number;
+  remainingAmount: number;
+  paidAmount: number;
+  progressPercent: number;
+  interestRate: number;
+  startDate: string;
+  dueDate: string | null;
+  daysUntilDue: number | null;
+  overdue: boolean;
+  installmentMonths: number | null;
+  monthlyPayment: number | null;
+  status: DebtStatus;
+  note: string | null;
+  walletId: number | null;
+  walletName: string | null;
+  createdAt: string;
+}
+
+export interface DebtLoanSummary {
+  totalDebtRemaining: number;
+  totalLoanRemaining: number;
+  netDebtPosition: number;
+  overdueCount: number;
+  dueSoonCount: number;
+  items: DebtLoan[];
+}
+
+// ── Investment Portfolio ─────────────────────────────────────────────
+export type AssetType = 'GOLD' | 'STOCK' | 'TERM_DEPOSIT' | 'CRYPTO' | 'REAL_ESTATE' | 'OTHER';
+
+export interface InvestmentAsset {
+  assetId: number;
+  name: string;
+  assetType: AssetType;
+  quantity: number;
+  unit: string | null;
+  costBasis: number;
+  currentValue: number;
+  unrealizedPnl: number;
+  pnlPercent: number;
+  annualInterestRate: number | null;
+  startDate: string | null;
+  maturityDate: string | null;
+  projectedMaturityValue: number | null;
+  note: string | null;
+  updatedAt: string;
+}
+
+export interface InvestmentSummary {
+  liquidCashNetWorth: number;
+  totalCostBasis: number;
+  totalInvestmentValue: number;
+  totalUnrealizedPnl: number;
+  totalPnlPercent: number;
+  totalDebtRemaining: number;
+  totalLoanRemaining: number;
+  overallNetWorth: number;
+  assets: InvestmentAsset[];
+}
+
+// ── Tags & Campaigns ─────────────────────────────────────────────────
+export interface TagItem {
+  tagId: number;
+  name: string;
+  color: string;
+  campaignName: string | null;
+  budgetAmount: number | null;
+  startDate: string | null;
+  endDate: string | null;
+  totalIncome: number;
+  totalExpense: number;
+  transactionCount: number;
+}
+
+// ── Bank Webhook / Email Sync ────────────────────────────────────────
+export type WebhookProvider = 'SEPAY' | 'CASSO' | 'GMAIL_IMAP' | 'CUSTOM';
+
+export interface WebhookConfig {
+  configId: number;
+  provider: WebhookProvider;
+  name: string;
+  webhookSecret: string;
+  webhookUrl: string;
+  targetWalletId: number | null;
+  targetWalletName: string | null;
+  isActive: boolean;
+  syncedCount: number;
+  lastSyncedAt: string | null;
+  createdAt: string;
+}
+
+// ── Shared Wallets / Splitwise + RBAC ────────────────────────────────
+export type GroupRole = 'OWNER' | 'EDITOR' | 'VIEWER';
+export type SplitMode = 'EQUAL' | 'PERCENTAGE' | 'EXACT';
+
+export interface SharedGroupMember {
+  userId: number;
+  fullName: string;
+  email: string;
+  role: GroupRole;
+}
+
+export interface SharedMemberBalance {
+  userId: number;
+  fullName: string;
+  netBalance: number;
+}
+
+export interface SharedSettlement {
+  fromUserId: number;
+  fromName: string;
+  toUserId: number;
+  toName: string;
+  amount: number;
+}
+
+export interface SharedExpenseSplit {
+  userId: number;
+  fullName: string;
+  shareAmount: number;
+  percentage: number | null;
+}
+
+export interface SharedExpense {
+  expenseId: number;
+  paidByUserId: number;
+  paidByName: string;
+  description: string;
+  totalAmount: number;
+  splitMode: SplitMode;
+  expenseDate: string;
+  isSettlement: boolean;
+  splits: SharedExpenseSplit[];
+}
+
+export interface SharedGroup {
+  groupId: number;
+  name: string;
+  description: string | null;
+  linkedWalletId: number | null;
+  linkedWalletName: string | null;
+  linkedWalletBalance: number | null;
+  myRole: GroupRole;
+  totalGroupSpent: number;
+  members: SharedGroupMember[];
+  balances: SharedMemberBalance[];
+  settlements: SharedSettlement[];
+  expenses: SharedExpense[];
   createdAt: string;
 }

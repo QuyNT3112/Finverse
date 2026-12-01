@@ -6,6 +6,7 @@ import com.finverse.entity.Transaction.TransactionStatus;
 import com.finverse.exception.BadRequestException;
 import com.finverse.exception.ResourceNotFoundException;
 import com.finverse.repository.CategoryRepository;
+import com.finverse.repository.TagRepository;
 import com.finverse.repository.TransactionRepository;
 import com.finverse.repository.UserRepository;
 import com.finverse.repository.WalletRepository;
@@ -16,6 +17,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.HashSet;
+import java.util.List;
 
 @Service
 public class TransactionService {
@@ -24,6 +27,7 @@ public class TransactionService {
     private final CategoryRepository categoryRepo;
     private final UserRepository userRepo;
     private final WalletRepository walletRepo;
+    private final TagRepository tagRepo;
     private final WalletService walletService;
     private final BudgetService budgetService;
 
@@ -31,12 +35,14 @@ public class TransactionService {
                               CategoryRepository categoryRepo,
                               UserRepository userRepo,
                               WalletRepository walletRepo,
+                              TagRepository tagRepo,
                               WalletService walletService,
                               BudgetService budgetService) {
         this.txRepo = txRepo;
         this.categoryRepo = categoryRepo;
         this.userRepo = userRepo;
         this.walletRepo = walletRepo;
+        this.tagRepo = tagRepo;
         this.walletService = walletService;
         this.budgetService = budgetService;
     }
@@ -64,6 +70,9 @@ public class TransactionService {
             Wallet wallet = walletRepo.findByUser_UserIdAndWalletId(userId, req.walletId())
                     .orElseThrow(() -> new ResourceNotFoundException("Ví không tồn tại hoặc không thuộc về bạn"));
             tx.setWallet(wallet);
+        }
+        if (req.tagIds() != null && !req.tagIds().isEmpty()) {
+            tx.setTags(new HashSet<>(tagRepo.findByUser_UserIdAndTagIdIn(userId, req.tagIds())));
         }
         Transaction saved = txRepo.save(tx);
         walletService.applyBalanceDelta(saved, +1);
@@ -101,6 +110,11 @@ public class TransactionService {
                     .orElseThrow(() -> new ResourceNotFoundException("Ví không tồn tại hoặc không thuộc về bạn"));
             tx.setWallet(wallet);
         }
+        if (req.tagIds() != null) {
+            tx.setTags(req.tagIds().isEmpty()
+                    ? new HashSet<>()
+                    : new HashSet<>(tagRepo.findByUser_UserIdAndTagIdIn(userId, req.tagIds())));
+        }
 
         Transaction saved = txRepo.save(tx);
         walletService.applyBalanceDelta(saved, +1);
@@ -125,11 +139,19 @@ public class TransactionService {
     @Transactional(readOnly = true)
     public Page<TransactionResponse> list(Long userId, TransactionStatus status,
                                           TransactionType type, Long categoryId,
+                                          Long tagId,
                                           String keyword, LocalDate from, LocalDate to,
                                           int page, int size) {
         Pageable pageable = PageRequest.of(page, Math.min(size, 100));
-        return txRepo.findFiltered(userId, status, type, categoryId, keyword, from, to, pageable)
+        return txRepo.findFiltered(userId, status, type, categoryId, tagId, keyword, from, to, pageable)
                      .map(this::toResponse);
+    }
+
+    public Page<TransactionResponse> list(Long userId, TransactionStatus status,
+                                          TransactionType type, Long categoryId,
+                                          String keyword, LocalDate from, LocalDate to,
+                                          int page, int size) {
+        return list(userId, status, type, categoryId, null, keyword, from, to, page, size);
     }
 
     /** Confirm a single DRAFT transaction (e.g. from Recurring or AI Chat-to-Tx) */
@@ -216,6 +238,10 @@ public class TransactionService {
         Category cat = tx.getCategory();
         Wallet w = tx.getWallet();
         Wallet tw = tx.getTargetWallet();
+        List<TransactionResponse.TagRef> tagRefs = tx.getTags() == null ? List.of() :
+                tx.getTags().stream()
+                        .map(tg -> new TransactionResponse.TagRef(tg.getTagId(), tg.getName(), tg.getColor()))
+                        .toList();
         return new TransactionResponse(
                 tx.getTxId(),
                 tx.getTxDate(),
@@ -233,7 +259,8 @@ public class TransactionService {
                 w != null ? w.getName() : null,
                 w != null ? w.getIcon() : null,
                 tw != null ? tw.getWalletId() : null,
-                tw != null ? tw.getName() : null
+                tw != null ? tw.getName() : null,
+                tagRefs
         );
     }
 }

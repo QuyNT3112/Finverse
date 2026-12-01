@@ -39,6 +39,15 @@ public class Wallet {
     @Column(name = "is_default", nullable = false)
     private Boolean isDefault = false;
 
+    @Column(name = "credit_limit", precision = 19, scale = 2)
+    private BigDecimal creditLimit;
+
+    @Column(name = "statement_day")
+    private Integer statementDay;
+
+    @Column(name = "due_day")
+    private Integer dueDay;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -81,6 +90,15 @@ public class Wallet {
 
     public Boolean getIsDefault() { return isDefault; }
     public void setIsDefault(Boolean isDefault) { this.isDefault = isDefault; }
+
+    public BigDecimal getCreditLimit() { return creditLimit; }
+    public void setCreditLimit(BigDecimal creditLimit) { this.creditLimit = creditLimit; }
+
+    public Integer getStatementDay() { return statementDay; }
+    public void setStatementDay(Integer statementDay) { this.statementDay = statementDay; }
+
+    public Integer getDueDay() { return dueDay; }
+    public void setDueDay(Integer dueDay) { this.dueDay = dueDay; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
 

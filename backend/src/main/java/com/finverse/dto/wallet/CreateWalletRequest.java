@@ -20,5 +20,9 @@ public record CreateWalletRequest(
         @Size(max = 20)
         String icon,
 
-        Boolean isDefault
+        Boolean isDefault,
+
+        BigDecimal creditLimit,
+        Integer statementDay,
+        Integer dueDay
 ) {}

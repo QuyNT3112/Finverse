@@ -5,6 +5,7 @@ import com.finverse.entity.TransactionType;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 public record TransactionResponse(
     Long txId,
@@ -23,5 +24,8 @@ public record TransactionResponse(
     String walletName,
     String walletIcon,
     Long targetWalletId,
-    String targetWalletName
-) {}
+    String targetWalletName,
+    List<TagRef> tags
+) {
+    public record TagRef(Long tagId, String name, String color) {}
+}
