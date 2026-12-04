@@ -15,7 +15,7 @@ function formatVnd(n: number) {
   return new Intl.NumberFormat('vi-VN').format(n) + ' ₫';
 }
 
-export default function WalletsPage() {
+export default function WalletsPage({ embedded = false }: { embedded?: boolean }) {
   const [summary, setSummary] = useState<WalletSummary>({ totalNetWorth: 0, wallets: [] });
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -103,8 +103,7 @@ export default function WalletsPage() {
     load();
   };
 
-  return (
-    <FinverseLayout>
+  const content = (
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
@@ -374,6 +373,7 @@ export default function WalletsPage() {
           </div>
         )}
       </div>
-    </FinverseLayout>
   );
+
+  return embedded ? content : <FinverseLayout>{content}</FinverseLayout>;
 }

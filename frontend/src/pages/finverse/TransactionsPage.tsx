@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Plus,
   Search,
@@ -15,6 +16,10 @@ import {
   History,
   Scissors,
   Check,
+  ArrowLeftRight,
+  Landmark,
+  Hash,
+  Webhook,
 } from 'lucide-react';
 import api from '../../services/finverseApi';
 import type {
@@ -31,6 +36,18 @@ import type {
 } from '../../types/finverse';
 import FinverseLayout from '../../components/finverse/FinverseLayout';
 import DraftReviewModal from '../../components/finverse/DraftReviewModal';
+import WalletsPage from './WalletsPage';
+import TagsPage from './TagsPage';
+import WebhooksPage from './WebhooksPage';
+
+type TransactionTab = 'list' | 'wallets' | 'tags' | 'webhooks';
+
+const SUB_TABS: { key: TransactionTab; label: string; Icon: typeof ArrowLeftRight }[] = [
+  { key: 'list', label: 'Danh sách giao dịch', Icon: ArrowLeftRight },
+  { key: 'wallets', label: 'Đa ví', Icon: Landmark },
+  { key: 'tags', label: 'Thẻ & Sự kiện', Icon: Hash },
+  { key: 'webhooks', label: 'Đồng bộ Bank', Icon: Webhook },
+];
 
 const TYPES = [
   { value: '', label: 'Tất cả' },
@@ -56,6 +73,19 @@ const emptyForm: CreateTransactionPayload = {
 };
 
 export default function TransactionsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab');
+  const activeTab: TransactionTab =
+    rawTab === 'wallets' || rawTab === 'tags' || rawTab === 'webhooks' ? rawTab : 'list';
+
+  const handleTabChange = (tab: TransactionTab) => {
+    if (tab === 'list') {
+      setSearchParams({});
+    } else {
+      setSearchParams({ tab });
+    }
+  };
+
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [totalPages, setTotalPages] = useState(1);
@@ -170,6 +200,14 @@ export default function TransactionsPage() {
     fetchWallets();
     fetchRecurring();
   }, [fetchPendingBatches, fetchWallets, fetchRecurring]);
+
+  useEffect(() => {
+    if (activeTab === 'list') {
+      api.get<TagItem[]>('/tags').then(({ data }) => setTags(data)).catch(() => {});
+      fetchWallets();
+      fetchPendingBatches();
+    }
+  }, [activeTab, fetchWallets, fetchPendingBatches]);
 
   const handleExportCsv = () => {
     const header = ['Ngày', 'Loại', 'Danh mục', 'Ví', 'Nội dung', 'Số tiền', 'Trạng thái'];
@@ -333,7 +371,33 @@ export default function TransactionsPage() {
 
   return (
     <FinverseLayout>
-      <div className="space-y-4">
+      {/* Sub-tabs navigation */}
+      <div className="mb-5 bg-white border border-gray-200 rounded-xl p-1 flex items-center gap-1 overflow-x-auto">
+        {SUB_TABS.map(({ key, label, Icon }) => {
+          const isActive = activeTab === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => handleTabChange(key)}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
+                isActive
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+              }`}
+            >
+              <Icon size={16} />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === 'wallets' && <WalletsPage embedded />}
+      {activeTab === 'tags' && <TagsPage embedded />}
+      {activeTab === 'webhooks' && <WebhooksPage embedded />}
+
+      <div className={activeTab === 'list' ? 'space-y-4' : 'hidden'}>
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-xl font-semibold text-gray-900">Quản lý Giao dịch & Nhập liệu thông minh</h1>

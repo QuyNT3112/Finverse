@@ -4,7 +4,7 @@ import FinverseLayout from '../../components/finverse/FinverseLayout';
 import api from '../../services/finverseApi';
 import type { Wallet, WalletSummary, WebhookConfig, WebhookProvider } from '../../types/finverse';
 
-export default function WebhooksPage() {
+export default function WebhooksPage({ embedded = false }: { embedded?: boolean }) {
   const [configs, setConfigs] = useState<WebhookConfig[]>([]);
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [loading, setLoading] = useState(true);
@@ -116,8 +116,7 @@ export default function WebhooksPage() {
     setMessage(`Đã sao chép URL Webhook: ${fullUrl}`);
   };
 
-  return (
-    <FinverseLayout>
+  const content = (
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
@@ -342,6 +341,7 @@ export default function WebhooksPage() {
           </div>
         )}
       </div>
-    </FinverseLayout>
   );
+
+  return embedded ? content : <FinverseLayout>{content}</FinverseLayout>;
 }

@@ -8,7 +8,7 @@ function formatVnd(n: number) {
   return new Intl.NumberFormat('vi-VN').format(n) + ' ₫';
 }
 
-export default function TagsPage() {
+export default function TagsPage({ embedded = false }: { embedded?: boolean }) {
   const [tags, setTags] = useState<TagItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -65,8 +65,7 @@ export default function TagsPage() {
     load();
   };
 
-  return (
-    <FinverseLayout>
+  const content = (
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
@@ -231,6 +230,7 @@ export default function TagsPage() {
           </div>
         )}
       </div>
-    </FinverseLayout>
   );
+
+  return embedded ? content : <FinverseLayout>{content}</FinverseLayout>;
 }

@@ -7,25 +7,19 @@ import {
   Bot,
   LogOut,
   Wallet,
-  Landmark,
   HandCoins,
   TrendingUp,
-  Hash,
   Users,
-  Webhook,
 } from 'lucide-react';
 import { useFinverseAuth } from '../../context/FinverseAuthContext';
 
 const navItems = [
   { to: '/dashboard', label: 'Tổng quan', Icon: LayoutDashboard },
   { to: '/transactions', label: 'Giao dịch', Icon: ArrowLeftRight },
-  { to: '/wallets', label: 'Đa ví', Icon: Landmark },
   { to: '/budgets', label: 'Ngân sách', Icon: PiggyBank },
   { to: '/debts', label: 'Nợ & Vay', Icon: HandCoins },
   { to: '/investments', label: 'Đầu tư', Icon: TrendingUp },
-  { to: '/tags', label: 'Thẻ & Sự kiện', Icon: Hash },
   { to: '/shared-groups', label: 'Ví chung', Icon: Users },
-  { to: '/webhooks', label: 'Đồng bộ Bank', Icon: Webhook },
   { to: '/ai-assistant', label: 'Trợ lý AI', Icon: Bot },
 ];
 
